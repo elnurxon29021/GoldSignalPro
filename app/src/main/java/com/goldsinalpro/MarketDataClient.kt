@@ -191,7 +191,7 @@ object MarketDataClient {
         Log.d(TAG, "XAUUSD ma'lumotlari olinmoqda")
 
         val d1 = getHistoricalCandles("1d", 400)
-        val h1 = getHistoricalCandles("1h", 250)
+        val h1 = getHistoricalCandles("1h", 500)
         val m30 = getHistoricalCandles("30m", 200)
         val m15 = getHistoricalCandles("15m", 200)
         val m5 = getHistoricalCandles("5m", 200)
