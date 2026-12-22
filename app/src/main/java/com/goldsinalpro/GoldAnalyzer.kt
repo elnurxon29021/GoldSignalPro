@@ -224,7 +224,11 @@ require(candles.size >= minimumCandles) {
         val ema20 = ema(closes, 20)
         val ema50 = ema(closes, 50)
         val ema100 = ema(closes, 100)
-        val ema200 = ema(closes, 200)
+        val ema200 = if (closes.size >= 200) {
+    ema(closes, 200)
+} else {
+    ema(closes, 100)
+}
 
         val currentRsi = rsi(closes)
         val currentMacd = macdHistogram(closes)
