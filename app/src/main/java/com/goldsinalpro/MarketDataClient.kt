@@ -86,7 +86,11 @@ object MarketDataClient {
             val bar = bars.getJSONObject(i)
 
             // Hali yopilmagan shamni tahlilga qo'shmaymiz.
-            if (bar.optBoolean("isOpen", false)) continue
+            if (!bar.has("isOpen")) {
+    throw Exception("API sham yopilganligini tasdiqlamadi")
+}
+
+if (bar.getBoolean("isOpen")) continue
 
             val time = Instant.parse(
                 bar.getString("openTime")
