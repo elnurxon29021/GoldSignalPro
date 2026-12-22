@@ -1,3 +1,4 @@
+
 package com.goldsinalpro
 
 data class MarketQuote(
@@ -15,6 +16,7 @@ data class MarketQuote(
 data class MarketSnapshot(
     val quote: MarketQuote,
     val d1: List<Candle>,
+    val h4: List<Candle>,
     val h1: List<Candle>,
     val m30: List<Candle>,
     val m15: List<Candle>,
