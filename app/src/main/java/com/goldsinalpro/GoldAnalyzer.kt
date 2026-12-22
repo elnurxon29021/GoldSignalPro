@@ -1,4 +1,3 @@
-
 package com.goldsinalpro
 
 import kotlin.math.abs
@@ -46,19 +45,22 @@ object GoldAnalyzer {
 
     private const val RSI_PERIOD = 14
     private const val ATR_PERIOD = 14
-
     private const val MAX_SCORE = 15
     private const val MIN_SIGNAL_SCORE = 12
 
-    private fun ema(
-        values: List<Double>,
-        period: Int
-    ): Double {
+    private fun minimumCandles(name: String): Int {
+        return when (name) {
+            "D1" -> 200
+            "H1" -> 100
+            "M30", "M15", "M5" -> 150
+            else -> 200
+        }
+    }
 
+    private fun ema(values: List<Double>, period: Int): Double {
         require(values.size >= period)
 
         val multiplier = 2.0 / (period + 1)
-
         var result = values.take(period).average()
 
         for (i in period until values.size) {
@@ -72,17 +74,12 @@ object GoldAnalyzer {
         values: List<Double>,
         period: Int
     ): List<Double> {
-
         require(values.size >= period)
 
-        val result = MutableList(values.size) {
-            Double.NaN
-        }
-
+        val result = MutableList(values.size) { Double.NaN }
         val multiplier = 2.0 / (period + 1)
 
         var current = values.take(period).average()
-
         result[period - 1] = current
 
         for (i in period until values.size) {
@@ -94,7 +91,6 @@ object GoldAnalyzer {
     }
 
     private fun rsi(values: List<Double>): Double {
-
         require(values.size > RSI_PERIOD)
 
         var gain = 0.0
@@ -110,16 +106,17 @@ object GoldAnalyzer {
         var avgLoss = loss / RSI_PERIOD
 
         for (i in RSI_PERIOD + 1 until values.size) {
-
             val change = values[i] - values[i - 1]
 
-            avgGain =
-                (avgGain * (RSI_PERIOD - 1) +
-                    max(change, 0.0)) / RSI_PERIOD
+            avgGain = (
+                avgGain * (RSI_PERIOD - 1) +
+                max(change, 0.0)
+            ) / RSI_PERIOD
 
-            avgLoss =
-                (avgLoss * (RSI_PERIOD - 1) +
-                    max(-change, 0.0)) / RSI_PERIOD
+            avgLoss = (
+                avgLoss * (RSI_PERIOD - 1) +
+                max(-change, 0.0)
+            ) / RSI_PERIOD
         }
 
         if (avgGain == 0.0 && avgLoss == 0.0) return 50.0
@@ -127,15 +124,11 @@ object GoldAnalyzer {
         if (avgGain == 0.0) return 0.0
 
         val rs = avgGain / avgLoss
-
         return 100.0 - 100.0 / (1.0 + rs)
     }
 
     private fun atr(candles: List<Candle>): Double {
-
-        val ranges = candles.zipWithNext().map {
-            (previous, current) ->
-
+        val ranges = candles.zipWithNext().map { (previous, current) ->
             max(
                 current.high - current.low,
                 max(
@@ -150,25 +143,22 @@ object GoldAnalyzer {
         var result = ranges.take(ATR_PERIOD).average()
 
         for (i in ATR_PERIOD until ranges.size) {
-            result =
-                (result * (ATR_PERIOD - 1) +
-                    ranges[i]) / ATR_PERIOD
+            result = (
+                result * (ATR_PERIOD - 1) + ranges[i]
+            ) / ATR_PERIOD
         }
 
         return result
     }
 
     private fun macdHistogram(values: List<Double>): Double {
-
         require(values.size >= 35)
 
         val fast = emaSeries(values, 12)
         val slow = emaSeries(values, 26)
 
-        val macd = mutableListOf<Double>()
-
-        for (i in 25 until values.size) {
-            macd.add(fast[i] - slow[i])
+        val macd = (25 until values.size).map {
+            fast[it] - slow[it]
         }
 
         val signal = emaSeries(macd, 9)
@@ -176,10 +166,7 @@ object GoldAnalyzer {
         return macd.last() - signal.last()
     }
 
-    private fun bollinger(
-        values: List<Double>
-    ): Pair<Double, Double> {
-
+    private fun bollinger(values: List<Double>): Pair<Double, Double> {
         val recent = values.takeLast(20)
         val average = recent.average()
 
@@ -196,7 +183,6 @@ object GoldAnalyzer {
     }
 
     private fun candlePattern(candles: List<Candle>): String {
-
         val previous = candles[candles.lastIndex - 1]
         val current = candles.last()
 
@@ -245,11 +231,10 @@ object GoldAnalyzer {
         candles: List<Candle>
     ): TimeframeAnalysis {
 
-        val minimumRequired =
-            if (name == "H1") 100 else 200
+        val minimumRequired = minimumCandles(name)
 
         require(candles.size >= minimumRequired) {
-            "$name: kamida $minimumRequired ta yopilgan sham kerak"
+            "$name: kamida $minimumRequired ta yopilgan sham kerak. Olingan: ${candles.size}"
         }
 
         val sorted = candles.sortedBy { it.time }
@@ -282,55 +267,45 @@ object GoldAnalyzer {
         val ema50 = ema(closes, 50)
         val ema100 = ema(closes, 100)
 
-        val ema200: Double? =
-            if (name == "H1") null
-            else ema(closes, 200)
+        val ema200 = if (name == "D1") {
+            ema(closes, 200)
+        } else {
+            null
+        }
 
-        val ema100Previous =
-            if (name == "H1") {
-                ema(closes.dropLast(1), 100)
-            } else {
-                null
-            }
+        val ema100Previous = ema(closes.dropLast(1), 100)
 
-        val bullishTrend =
-            if (name == "H1") {
-                ema50 > ema100 &&
-                    ema100 > ema100Previous!!
-            } else {
-                ema50 > ema100 &&
-                    ema100 > ema200!!
-            }
+        val bullishTrend = if (name == "D1") {
+            ema50 > ema100 &&
+                ema100 > ema200!!
+        } else {
+            ema50 > ema100 &&
+                ema100 > ema100Previous
+        }
 
-        val bearishTrend =
-            if (name == "H1") {
-                ema50 < ema100 &&
-                    ema100 < ema100Previous!!
-            } else {
-                ema50 < ema100 &&
-                    ema100 < ema200!!
-            }
+        val bearishTrend = if (name == "D1") {
+            ema50 < ema100 &&
+                ema100 < ema200!!
+        } else {
+            ema50 < ema100 &&
+                ema100 < ema100Previous
+        }
 
         val currentRsi = rsi(closes)
         val currentMacd = macdHistogram(closes)
         val currentAtr = atr(sorted)
-
         val bands = bollinger(closes)
-
-        val middleBand =
-            (bands.first + bands.second) / 2.0
+        val middleBand = (bands.first + bands.second) / 2.0
 
         val recent = sorted.takeLast(50)
-
         val support = recent.minOf { it.low }
         val resistance = recent.maxOf { it.high }
 
         val pattern = candlePattern(sorted)
 
         val bullish = listOf(
-            ema20 > ema50,
-            ema50 > ema100,
             bullishTrend,
+            ema20 > ema50,
             current > ema20,
             currentMacd > 0,
             currentRsi > 50 && currentRsi < 70,
@@ -340,9 +315,8 @@ object GoldAnalyzer {
         )
 
         val bearish = listOf(
-            ema20 < ema50,
-            ema50 < ema100,
             bearishTrend,
+            ema20 < ema50,
             current < ema20,
             currentMacd < 0,
             currentRsi < 50 && currentRsi > 30,
@@ -355,13 +329,10 @@ object GoldAnalyzer {
         val sellScore = bearish.count { it }
 
         val direction = when {
-
-            buyScore >= 5 &&
-                buyScore - sellScore >= 2 ->
+            buyScore >= 5 && buyScore - sellScore >= 2 ->
                 GoldSignal.BUY
 
-            sellScore >= 5 &&
-                sellScore - buyScore >= 2 ->
+            sellScore >= 5 && sellScore - buyScore >= 2 ->
                 GoldSignal.SELL
 
             else -> GoldSignal.WAIT
@@ -395,7 +366,6 @@ object GoldAnalyzer {
         analyses: List<TimeframeAnalysis>,
         reason: String
     ): GoldAnalysisResult {
-
         return GoldAnalysisResult(
             signal = GoldSignal.WAIT,
             confirmationScore = score,
@@ -411,16 +381,15 @@ object GoldAnalyzer {
     }
 
     fun analyze(snapshot: MarketSnapshot): GoldAnalysisResult {
+        val quote = snapshot.quote
 
-        require(!snapshot.quote.stale) {
+        require(!quote.stale) {
             "Narx ma'lumoti eskirgan"
         }
 
-        require(snapshot.quote.marketState == "open") {
+        require(quote.marketState == "open") {
             "Bozor yopiq"
         }
-
-        val quote = snapshot.quote
 
         require(
             quote.bid.isFinite() &&
@@ -476,16 +445,13 @@ object GoldAnalyzer {
             m30.direction != GoldSignal.BUY
 
         val direction = when {
-
             buyScore >= MIN_SIGNAL_SCORE &&
                 higherBuy &&
-                buyEntryConfirmed ->
-                GoldSignal.BUY
+                buyEntryConfirmed -> GoldSignal.BUY
 
             sellScore >= MIN_SIGNAL_SCORE &&
                 higherSell &&
-                sellEntryConfirmed ->
-                GoldSignal.SELL
+                sellEntryConfirmed -> GoldSignal.SELL
 
             else -> GoldSignal.WAIT
         }
@@ -498,19 +464,17 @@ object GoldAnalyzer {
             )
         }
 
-        val entry =
-            if (direction == GoldSignal.BUY) quote.ask
-            else quote.bid
+        val entry = if (direction == GoldSignal.BUY) {
+            quote.ask
+        } else {
+            quote.bid
+        }
 
         val spread = quote.ask - quote.bid
         val executionAtr = m15.atr
 
         if (!executionAtr.isFinite() || executionAtr <= 0) {
-            return waitResult(
-                bestScore,
-                analyses,
-                "M15 ATR noto'g'ri."
-            )
+            return waitResult(bestScore, analyses, "M15 ATR noto'g'ri.")
         }
 
         if (spread > executionAtr * 0.20) {
@@ -527,10 +491,7 @@ object GoldAnalyzer {
         val tp3: Double
 
         if (direction == GoldSignal.BUY) {
-
-            val structuralStop =
-                m15.support - executionAtr * 0.2
-
+            val structuralStop = m15.support - executionAtr * 0.2
             val structuralRisk = entry - structuralStop
 
             if (
@@ -544,10 +505,7 @@ object GoldAnalyzer {
                 )
             }
 
-            val risk = max(
-                executionAtr * 1.2,
-                structuralRisk
-            )
+            val risk = max(executionAtr * 1.2, structuralRisk)
 
             stopLoss = entry - risk
             tp1 = entry + risk * 1.5
@@ -555,10 +513,7 @@ object GoldAnalyzer {
             tp3 = entry + risk * 3.5
 
         } else {
-
-            val structuralStop =
-                m15.resistance + executionAtr * 0.2
-
+            val structuralStop = m15.resistance + executionAtr * 0.2
             val structuralRisk = structuralStop - entry
 
             if (
@@ -572,10 +527,7 @@ object GoldAnalyzer {
                 )
             }
 
-            val risk = max(
-                executionAtr * 1.2,
-                structuralRisk
-            )
+            val risk = max(executionAtr * 1.2, structuralRisk)
 
             stopLoss = entry + risk
             tp1 = entry - risk * 1.5
