@@ -1,4 +1,3 @@
-kotlin
 package com.goldsinalpro
 
 import android.util.Log
