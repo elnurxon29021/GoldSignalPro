@@ -243,7 +243,7 @@ object MarketDataClient {
 
         val d1 = getHistoricalCandles("1d", 400)
 
-        val h4 = getHistoricalCandles("4h", 300)
+        val h4 = getHistoricalCandles("4h", 500)
 
         val h1 = getHistoricalCandles("1h", 250)
 
