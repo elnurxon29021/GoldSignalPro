@@ -42,9 +42,14 @@ data class GoldAnalysisResult(
 
 object GoldAnalyzer {
 
-    private const val MIN_CANDLES = 200
-    private const val RSI_PERIOD = 14
-    private const val ATR_PERIOD = 14
+    private const val D1_MIN_CANDLES = 200
+private const val H1_MIN_CANDLES = 150
+private const val M30_MIN_CANDLES = 120
+private const val M15_MIN_CANDLES = 120
+private const val M5_MIN_CANDLES = 120
+
+private const val RSI_PERIOD = 14
+private const val ATR_PERIOD = 14
 
     private fun ema(values: List<Double>, period: Int): Double {
         require(values.size >= period)
