@@ -1,4 +1,4 @@
-
+kotlin
 package com.goldsinalpro
 
 import android.util.Log
@@ -10,7 +10,6 @@ import java.time.Instant
 object MarketDataClient {
 
     private const val BASE_URL = "https://biquote.io/api"
-
     private const val TAG = "GOLD_DATA"
 
     private val allowedIntervals = setOf(
@@ -18,7 +17,6 @@ object MarketDataClient {
         "15m",
         "30m",
         "1h",
-        "4h",
         "1d"
     )
 
@@ -56,40 +54,18 @@ object MarketDataClient {
 
     fun getGoldPrice(): MarketQuote {
 
-        val json = getJson(
-            "/XAUUSD?allowStale=false"
-        )
+        val json = getJson("/XAUUSD?allowStale=false")
 
         val quote = MarketQuote(
             symbol = json.getString("symbol"),
-
             bid = json.getDouble("bid"),
-
             ask = json.getDouble("ask"),
-
             mid = json.getDouble("mid"),
-
             timestamp = json.getString("timestamp"),
-
-            source = json.optString(
-                "source",
-                "Unknown"
-            ),
-
-            marketState = json.optString(
-                "marketState",
-                "unknown"
-            ),
-
-            stale = json.optBoolean(
-                "stale",
-                true
-            ),
-
-            ageSeconds = json.optLong(
-                "quoteAgeSeconds",
-                -1
-            )
+            source = json.optString("source", "Unknown"),
+            marketState = json.optString("marketState", "unknown"),
+            stale = json.optBoolean("stale", true),
+            ageSeconds = json.optLong("quoteAgeSeconds", -1)
         )
 
         require(
@@ -124,7 +100,6 @@ object MarketDataClient {
         )
 
         val bars = json.getJSONArray("bars")
-
         val candles = mutableListOf<Candle>()
 
         var openCount = 0
@@ -135,9 +110,7 @@ object MarketDataClient {
             val bar = bars.getJSONObject(i)
 
             if (!bar.has("isOpen")) {
-                throw Exception(
-                    "$interval: API isOpen bermadi"
-                )
+                throw Exception("$interval: API isOpen bermadi")
             }
 
             if (bar.getBoolean("isOpen")) {
@@ -151,19 +124,11 @@ object MarketDataClient {
 
             val candle = Candle(
                 time = time,
-
                 open = bar.getDouble("open"),
-
                 high = bar.getDouble("high"),
-
                 low = bar.getDouble("low"),
-
                 close = bar.getDouble("close"),
-
-                volume = bar.optLong(
-                    "tickVolume",
-                    0L
-                )
+                volume = bar.optLong("tickVolume", 0L)
             )
 
             val valid =
@@ -173,14 +138,8 @@ object MarketDataClient {
                 candle.close.isFinite() &&
                 candle.open > 0 &&
                 candle.close > 0 &&
-                candle.high >= maxOf(
-                    candle.open,
-                    candle.close
-                ) &&
-                candle.low <= minOf(
-                    candle.open,
-                    candle.close
-                ) &&
+                candle.high >= maxOf(candle.open, candle.close) &&
+                candle.low <= minOf(candle.open, candle.close) &&
                 candle.high >= candle.low &&
                 candle.volume >= 0
 
@@ -198,19 +157,14 @@ object MarketDataClient {
 
         Log.d(
             TAG,
-            "$interval | " +
-                "API=${bars.length()} | " +
-                "Yopiq=${candles.size} | " +
-                "Ochiq=$openCount | " +
-                "Noto'g'ri=$invalidCount | " +
-                "Takrorlanmagan=${result.size} | " +
-                "Limit=$limit"
+            "$interval | API=${bars.length()} | " +
+                "Yopiq=${candles.size} | Ochiq=$openCount | " +
+                "Noto'g'ri=$invalidCount | Natija=${result.size}"
         )
 
         require(result.size >= 200) {
             "$interval: kamida 200 ta yopilgan sham kerak. " +
-                "Olingan: ${result.size}. " +
-                "API=${bars.length()}, ochiq=$openCount"
+                "Olingan: ${result.size}"
         }
 
         return result
@@ -220,11 +174,7 @@ object MarketDataClient {
         interval: String,
         limit: Int = 200
     ): List<Candle> {
-
-        return getCandles(
-            interval = interval,
-            limit = limit
-        )
+        return getCandles(interval, limit)
     }
 
     fun getFullSnapshot(): MarketSnapshot {
@@ -242,26 +192,17 @@ object MarketDataClient {
         Log.d(TAG, "XAUUSD ma'lumotlari olinmoqda")
 
         val d1 = getHistoricalCandles("1d", 400)
-
-        val h4 = getHistoricalCandles("4h", 500)
-
         val h1 = getHistoricalCandles("1h", 250)
-
         val m30 = getHistoricalCandles("30m", 200)
-
         val m15 = getHistoricalCandles("15m", 200)
-
         val m5 = getHistoricalCandles("5m", 200)
 
-        Log.d(
-            TAG,
-            "BARCHA TIMEFRAME MA'LUMOTLARI TAYYOR"
-        )
+        Log.d(TAG, "H4 siz barcha timeframe ma'lumotlari tayyor")
 
         return MarketSnapshot(
             quote = quote,
             d1 = d1,
-            h4 = h4,
+            h4 = emptyList(),
             h1 = h1,
             m30 = m30,
             m15 = m15,
