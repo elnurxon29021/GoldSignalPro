@@ -122,9 +122,9 @@ if (bar.getBoolean("isOpen")) continue
     return MarketSnapshot(
         quote = quote,
         d1 = getCandles("1d", 200),
-        h1 = getCandles("1h", 200),
-        m30 = getCandles("30m", 200),
-        m15 = getCandles("15m", 200),
-        m5 = getCandles("5m", 200)
+        h1 = getCandles("1h", 150),
+        m30 = getCandles("30m", 120),
+        m15 = getCandles("15m", 120),
+        m5 = getCandles("5m", 120)
     )
 }
