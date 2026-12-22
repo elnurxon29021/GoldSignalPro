@@ -52,7 +52,7 @@ class MainActivity : Activity() {
         price.text = "XAUUSD: --"
 
         details = makeText(15f, Color.LTGRAY)
-        details.text = "Narx ma'lumotlari kutilmoqda..."
+        details.gravity = Gravity.START
 
         refreshButton = Button(this).apply {
             text = "GOLD NARXINI YANGILASH"
@@ -77,73 +77,71 @@ class MainActivity : Activity() {
     private fun loadMarketData() {
 
         status.text = "MA'LUMOT OLINMOQDA..."
+        status.setTextColor(Color.YELLOW)
         refreshButton.isEnabled = false
 
         executor.execute {
 
             try {
                 val data = MarketDataClient.getFullSnapshot()
+                val analysis = GoldAnalyzer.analyze(data)
 
                 val result = buildString {
 
                     appendLine("INSTRUMENT: XAUUSD")
-                    appendLine()
                     appendLine("BID: ${data.quote.bid}")
                     appendLine("ASK: ${data.quote.ask}")
                     appendLine(
-                        "MID: ${
-                            String.format(
-                                Locale.US,
-                                "%.2f",
-                                data.quote.mid
-                            )
-                        }"
+                        "MID: ${String.format(Locale.US, "%.2f", data.quote.mid)}"
                     )
 
                     appendLine()
                     appendLine("MANBA: ${data.quote.source}")
                     appendLine("VAQT: ${data.quote.timestamp}")
                     appendLine("HOLAT: ${data.quote.marketState}")
-                    appendLine()
 
+                    appendLine()
+                    appendLine("GOLD SIGNAL")
+                    appendLine("--------------------")
+
+                    appendLine("SIGNAL: ${analysis.signal}")
+                    appendLine(
+                        "TASDIQLASH: ${analysis.confirmationScore}/${analysis.maximumScore}"
+                    )
+
+                    appendLine()
+                    appendLine("ENTRY: ${analysis.entry ?: "--"}")
+                    appendLine("STOP LOSS: ${analysis.stopLoss ?: "--"}")
+                    appendLine("TP1: ${analysis.takeProfit1 ?: "--"}")
+                    appendLine("TP2: ${analysis.takeProfit2 ?: "--"}")
+                    appendLine("TP3: ${analysis.takeProfit3 ?: "--"}")
+
+                    appendLine()
+                    appendLine("IZOH:")
+                    appendLine(analysis.explanation)
+
+                    appendLine()
                     appendLine("TIMEFRAME TAHLILI")
                     appendLine("--------------------")
 
-                    appendLine(
-                        "H1: ${data.h1.size} ta sham"
-                    )
-                    appendLine(
-                        "M30: ${data.m30.size} ta sham"
-                    )
-                    appendLine(
-                        "M15: ${data.m15.size} ta sham"
-                    )
-                    appendLine(
-                        "M5: ${data.m5.size} ta sham"
-                    )
+                    analysis.analyses.forEach { item ->
 
-                    appendLine()
-                    appendLine("OXIRGI YOPILGAN SHAM")
-
-                    appendLine(
-                        "H1: ${data.h1.lastOrNull()?.close ?: "--"}"
-                    )
-                    appendLine(
-                        "M30: ${data.m30.lastOrNull()?.close ?: "--"}"
-                    )
-                    appendLine(
-                        "M15: ${data.m15.lastOrNull()?.close ?: "--"}"
-                    )
-                    appendLine(
-                        "M5: ${data.m5.lastOrNull()?.close ?: "--"}"
-                    )
-
-                    appendLine()
-                    appendLine("SIGNAL: WAIT")
-                    appendLine("Tahlil moduli keyingi bosqichda ulanadi.")
+                        appendLine()
+                        appendLine("${item.timeframe}: ${item.direction}")
+                        appendLine("Tasdiqlar: ${item.confirmations}/8")
+                        appendLine("RSI: ${String.format(Locale.US, "%.2f", item.rsi)}")
+                        appendLine("EMA20: ${item.ema20}")
+                        appendLine("EMA50: ${item.ema50}")
+                        appendLine("EMA100: ${item.ema100}")
+                        appendLine("EMA200: ${item.ema200}")
+                        appendLine("MACD: ${item.macdHistogram}")
+                        appendLine("ATR: ${item.atr}")
+                        appendLine("Pattern: ${item.candlePattern}")
+                    }
                 }
 
                 handler.post {
+
                     price.text = String.format(
                         Locale.US,
                         "GOLD: %.2f",
@@ -151,15 +149,28 @@ class MainActivity : Activity() {
                     )
 
                     details.text = result
-                    status.text = "MARKET DATA: CONNECTED"
-                    status.setTextColor(Color.GREEN)
+
+                    status.text = when (analysis.signal) {
+                        GoldSignal.BUY -> "BUY SIGNAL"
+                        GoldSignal.SELL -> "SELL SIGNAL"
+                        GoldSignal.WAIT -> "WAITING"
+                    }
+
+                    status.setTextColor(
+                        when (analysis.signal) {
+                            GoldSignal.BUY -> Color.GREEN
+                            GoldSignal.SELL -> Color.RED
+                            GoldSignal.WAIT -> Color.YELLOW
+                        }
+                    )
+
                     refreshButton.isEnabled = true
                 }
 
             } catch (e: Exception) {
 
                 handler.post {
-                    status.text = "CONNECTION ERROR"
+                    status.text = "ANALYSIS ERROR"
                     status.setTextColor(Color.RED)
                     details.text = e.message ?: "Noma'lum xatolik"
                     refreshButton.isEnabled = true
