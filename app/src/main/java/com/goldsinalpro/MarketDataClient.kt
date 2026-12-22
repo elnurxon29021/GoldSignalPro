@@ -9,6 +9,9 @@ object MarketDataClient {
 
     private const val BASE_URL = "https://biquote.io/api"
 
+    private val allowedIntervals =
+        setOf("5m", "15m", "30m", "1h", "1d")
+
     private fun getJson(endpoint: String): JSONObject {
         val connection = URL("$BASE_URL$endpoint")
             .openConnection() as HttpURLConnection
@@ -27,6 +30,7 @@ object MarketDataClient {
                 connection.inputStream
             } else {
                 connection.errorStream
+                    ?: throw Exception("API xatosi: HTTP $status")
             }
 
             val response = stream.bufferedReader().use {
@@ -67,13 +71,13 @@ object MarketDataClient {
         limit: Int = 200
     ): List<Candle> {
 
-        val allowed = setOf("5m", "15m", "30m", "1h", "1d")
-
-        require(interval in allowed) {
+        require(interval in allowedIntervals) {
             "Noto'g'ri timeframe"
         }
 
-        require(limit in 1..1000)
+        require(limit in 1..1000) {
+            "Limit 1 dan 1000 gacha bo'lishi kerak"
+        }
 
         val json = getJson(
             "/XAUUSD/ohlc?interval=$interval&limit=$limit"
@@ -85,47 +89,79 @@ object MarketDataClient {
         for (i in 0 until bars.length()) {
             val bar = bars.getJSONObject(i)
 
-            // Hali yopilmagan shamni tahlilga qo'shmaymiz.
             if (!bar.has("isOpen")) {
-    throw Exception("API sham yopilganligini tasdiqlamadi")
-}
+                throw Exception(
+                    "API sham yopilganligini tasdiqlamadi"
+                )
+            }
 
-if (bar.getBoolean("isOpen")) continue
+            if (bar.getBoolean("isOpen")) continue
 
             val time = Instant.parse(
                 bar.getString("openTime")
             ).toEpochMilli()
 
-            candles.add(
-                Candle(
-                    time = time,
-                    open = bar.getDouble("open"),
-                    high = bar.getDouble("high"),
-                    low = bar.getDouble("low"),
-                    close = bar.getDouble("close"),
-                    volume = bar.optLong("tickVolume", 0L)
-                )
+            val candle = Candle(
+                time = time,
+                open = bar.getDouble("open"),
+                high = bar.getDouble("high"),
+                low = bar.getDouble("low"),
+                close = bar.getDouble("close"),
+                volume = bar.optLong("tickVolume", 0L)
             )
+
+            require(
+                candle.open.isFinite() &&
+                candle.high.isFinite() &&
+                candle.low.isFinite() &&
+                candle.close.isFinite() &&
+                candle.high >= maxOf(candle.open, candle.close) &&
+                candle.low <= minOf(candle.open, candle.close) &&
+                candle.high >= candle.low
+            ) {
+                "API noto'g'ri sham ma'lumotini yubordi"
+            }
+
+            candles.add(candle)
         }
 
-        return candles.sortedBy { it.time }
+        return candles
+            .distinctBy { it.time }
+            .sortedBy { it.time }
+    }
+
+    // Tarixiy ma'lumotlarni olish uchun alohida funksiya.
+    fun getHistoricalCandles(
+        interval: String,
+        limit: Int = 200
+    ): List<Candle> {
+
+        require(interval in allowedIntervals) {
+            "Noto'g'ri timeframe"
+        }
+
+        require(limit in 1..1000)
+
+        return getCandles(interval, limit)
     }
 
     fun getFullSnapshot(): MarketSnapshot {
 
-    val quote = getGoldPrice()
+        val quote = getGoldPrice()
 
-    if (quote.stale || quote.marketState != "open") {
-        throw Exception("Bozor narxi eskirgan yoki yopiq")
+        if (quote.stale || quote.marketState != "open") {
+            throw Exception(
+                "Bozor narxi eskirgan yoki yopiq"
+            )
+        }
+
+        return MarketSnapshot(
+            quote = quote,
+            d1 = getCandles("1d", 200),
+            h1 = getCandles("1h", 150),
+            m30 = getCandles("30m", 120),
+            m15 = getCandles("15m", 120),
+            m5 = getCandles("5m", 120)
+        )
     }
-
-    return MarketSnapshot(
-        quote = quote,
-        d1 = getCandles("1d", 200),
-        h1 = getCandles("1h", 150),
-        m30 = getCandles("30m", 120),
-        m15 = getCandles("15m", 120),
-        m5 = getCandles("5m", 120)
-    )
-}   
 }
