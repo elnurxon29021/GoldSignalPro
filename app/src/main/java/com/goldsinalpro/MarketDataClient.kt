@@ -11,7 +11,7 @@ object MarketDataClient {
     private const val BASE_URL = "https://biquote.io/api"
 
     private val allowedIntervals =
-        setOf("5m", "15m", "30m", "1h", "1d")
+        setOf("5m", "15m", "30m", "1h", "4h", "1d")
 
     private fun getJson(endpoint: String): JSONObject {
         val connection = URL("$BASE_URL$endpoint")
@@ -20,8 +20,7 @@ object MarketDataClient {
         try {
             connection.requestMethod = "GET"
             connection.connectTimeout = 10000
-            connection.readTimeout = 15000
-
+            connection.readTimeout = 20000
             connection.setRequestProperty(
                 "Accept", "application/json"
             )
@@ -46,7 +45,7 @@ object MarketDataClient {
     fun getGoldPrice(): MarketQuote {
         val json = getJson("/XAUUSD?allowStale=false")
 
-        return MarketQuote(
+        val quote = MarketQuote(
             symbol = json.getString("symbol"),
             bid = json.getDouble("bid"),
             ask = json.getDouble("ask"),
@@ -61,13 +60,24 @@ object MarketDataClient {
                 "quoteAgeSeconds", -1
             )
         )
+
+        require(
+            quote.bid.isFinite() &&
+            quote.ask.isFinite() &&
+            quote.mid.isFinite() &&
+            quote.bid > 0 &&
+            quote.ask >= quote.bid &&
+            quote.mid > 0
+        ) {
+            "API noto'g'ri narx qaytardi"
+        }
+
+        return quote
     }
 
-    // Yopilgan yoki ochiq shamlarni olish
     fun getCandles(
         interval: String,
-        limit: Int = 200,
-        includeOpen: Boolean = false
+        limit: Int = 200
     ): List<Candle> {
 
         require(interval in allowedIntervals) {
@@ -86,24 +96,22 @@ object MarketDataClient {
         val candles = mutableListOf<Candle>()
 
         for (i in 0 until bars.length()) {
-
             val bar = bars.getJSONObject(i)
 
             if (!bar.has("isOpen")) {
                 throw Exception(
-                    "$interval: API isOpen qiymatini bermadi"
+                    "$interval: API isOpen bermadi"
                 )
             }
 
-            val isOpen = bar.getBoolean("isOpen")
+            if (bar.getBoolean("isOpen")) continue
 
-            if (isOpen && !includeOpen) continue
+            val time = Instant.parse(
+                bar.getString("openTime")
+            ).toEpochMilli()
 
             val candle = Candle(
-                time = Instant.parse(
-                    bar.getString("openTime")
-                ).toEpochMilli(),
-
+                time = time,
                 open = bar.getDouble("open"),
                 high = bar.getDouble("high"),
                 low = bar.getDouble("low"),
@@ -116,6 +124,8 @@ object MarketDataClient {
                 candle.high.isFinite() &&
                 candle.low.isFinite() &&
                 candle.close.isFinite() &&
+                candle.open > 0 &&
+                candle.close > 0 &&
                 candle.high >= maxOf(
                     candle.open, candle.close
                 ) &&
@@ -124,62 +134,51 @@ object MarketDataClient {
                 ) &&
                 candle.high >= candle.low
             ) {
-                "$interval: Noto'g'ri candle ma'lumoti"
+                "$interval: noto'g'ri candle"
             }
 
             candles.add(candle)
         }
 
-        return candles
+        val result = candles
             .distinctBy { it.time }
             .sortedBy { it.time }
+
+        require(result.size >= minOf(limit, 100)) {
+            "$interval: yetarli yopilgan sham kelmadi. " +
+                "Olingan: ${result.size}"
+        }
+
+        return result
     }
 
-    // Tarixiy ma'lumotlar
     fun getHistoricalCandles(
         interval: String,
         limit: Int = 200
     ): List<Candle> {
-
-        return getCandles(
-            interval = interval,
-            limit = limit,
-            includeOpen = false
-        )
+        return getCandles(interval, limit)
     }
 
-    // Ochiq sham bilan birga
-    fun getLiveCandles(
-        interval: String,
-        limit: Int = 200
-    ): List<Candle> {
-
-        return getCandles(
-            interval = interval,
-            limit = limit,
-            includeOpen = true
-        )
-    }
-
-    // To'liq snapshot
     fun getFullSnapshot(): MarketSnapshot {
 
         val quote = getGoldPrice()
 
-        if (quote.stale || quote.marketState != "open") {
-            throw Exception(
-                "Bozor narxi eskirgan yoki bozor yopiq"
-            )
+        require(!quote.stale) {
+            "Narx ma'lumoti eskirgan"
+        }
+
+        require(quote.marketState == "open") {
+            "Bozor yopiq"
         }
 
         return MarketSnapshot(
             quote = quote,
-
-            d1 = getHistoricalCandles("1d", 200),
-            h1 = getHistoricalCandles("1h", 150),
-            m30 = getHistoricalCandles("30m", 120),
-            m15 = getHistoricalCandles("15m", 120),
-            m5 = getHistoricalCandles("5m", 120)
+            d1 = getHistoricalCandles("1d", 400),
+            h4 = getHistoricalCandles("4h", 300),
+            h1 = getHistoricalCandles("1h", 250),
+            m30 = getHistoricalCandles("30m", 200),
+            m15 = getHistoricalCandles("15m", 200),
+            m5 = getHistoricalCandles("5m", 200)
         )
     }
 }
