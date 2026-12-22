@@ -46,13 +46,16 @@ object GoldAnalyzer {
 
     private const val RSI_PERIOD = 14
     private const val ATR_PERIOD = 14
-
     private const val MIN_CANDLES = 200
+
+    private const val MAX_SCORE = 15
+    private const val MIN_SIGNAL_SCORE = 12
 
     private fun ema(
         values: List<Double>,
         period: Int
     ): Double {
+
         require(values.size >= period)
 
         val multiplier = 2.0 / (period + 1)
@@ -66,7 +69,6 @@ object GoldAnalyzer {
         return result
     }
 
-    // EMA series with SMA initialization
     private fun emaSeries(
         values: List<Double>,
         period: Int
@@ -74,7 +76,9 @@ object GoldAnalyzer {
 
         require(values.size >= period)
 
-        val result = MutableList(values.size) { Double.NaN }
+        val result = MutableList(values.size) {
+            Double.NaN
+        }
 
         val multiplier = 2.0 / (period + 1)
 
@@ -90,8 +94,9 @@ object GoldAnalyzer {
         return result
     }
 
-    // Wilder RSI
-    private fun rsi(values: List<Double>): Double {
+    private fun rsi(
+        values: List<Double>
+    ): Double {
 
         require(values.size > RSI_PERIOD)
 
@@ -99,6 +104,7 @@ object GoldAnalyzer {
         var loss = 0.0
 
         for (i in 1..RSI_PERIOD) {
+
             val change = values[i] - values[i - 1]
 
             gain += max(change, 0.0)
@@ -130,8 +136,9 @@ object GoldAnalyzer {
         return 100.0 - 100.0 / (1.0 + rs)
     }
 
-    // Wilder ATR
-    private fun atr(candles: List<Candle>): Double {
+    private fun atr(
+        candles: List<Candle>
+    ): Double {
 
         val ranges = candles.zipWithNext().map {
             (previous, current) ->
@@ -150,6 +157,7 @@ object GoldAnalyzer {
         var result = ranges.take(ATR_PERIOD).average()
 
         for (i in ATR_PERIOD until ranges.size) {
+
             result =
                 (result * (ATR_PERIOD - 1) +
                     ranges[i]) / ATR_PERIOD
@@ -158,7 +166,6 @@ object GoldAnalyzer {
         return result
     }
 
-    // MACD 12,26,9
     private fun macdHistogram(
         values: List<Double>
     ): Double {
@@ -331,6 +338,7 @@ object GoldAnalyzer {
         val sellScore = bearish.count { it }
 
         val direction = when {
+
             buyScore >= 5 &&
                 buyScore - sellScore >= 2 ->
                 GoldSignal.BUY
@@ -374,7 +382,7 @@ object GoldAnalyzer {
         return GoldAnalysisResult(
             signal = GoldSignal.WAIT,
             confirmationScore = score,
-            maximumScore = 20,
+            maximumScore = MAX_SCORE,
             entry = null,
             stopLoss = null,
             takeProfit1 = null,
@@ -410,24 +418,22 @@ object GoldAnalyzer {
             "Narx ma'lumotlari noto'g'ri"
         }
 
-        // Six timeframe analysis
+        // H4 vaqtincha analizdan chiqarilgan.
 
         val d1 = analyzeTimeframe("D1", snapshot.d1)
-        val h4 = analyzeTimeframe("H4", snapshot.h4)
         val h1 = analyzeTimeframe("H1", snapshot.h1)
         val m30 = analyzeTimeframe("M30", snapshot.m30)
         val m15 = analyzeTimeframe("M15", snapshot.m15)
         val m5 = analyzeTimeframe("M5", snapshot.m5)
 
         val analyses = listOf(
-            d1, h4, h1, m30, m15, m5
+            d1, h1, m30, m15, m5
         )
 
-        // Weighted score: maximum 20
+        // Maximum weighted score: 15
 
         val buyScore =
             (if (d1.direction == GoldSignal.BUY) 5 else 0) +
-            (if (h4.direction == GoldSignal.BUY) 5 else 0) +
             (if (h1.direction == GoldSignal.BUY) 4 else 0) +
             (if (m30.direction == GoldSignal.BUY) 3 else 0) +
             (if (m15.direction == GoldSignal.BUY) 2 else 0) +
@@ -435,7 +441,6 @@ object GoldAnalyzer {
 
         val sellScore =
             (if (d1.direction == GoldSignal.SELL) 5 else 0) +
-            (if (h4.direction == GoldSignal.SELL) 5 else 0) +
             (if (h1.direction == GoldSignal.SELL) 4 else 0) +
             (if (m30.direction == GoldSignal.SELL) 3 else 0) +
             (if (m15.direction == GoldSignal.SELL) 2 else 0) +
@@ -443,17 +448,17 @@ object GoldAnalyzer {
 
         val bestScore = max(buyScore, sellScore)
 
-        // Higher timeframe trend agreement
+        // Higher timeframe confirmation
 
         val higherBuy =
             d1.direction == GoldSignal.BUY &&
-            h4.direction == GoldSignal.BUY &&
             h1.direction == GoldSignal.BUY
 
         val higherSell =
             d1.direction == GoldSignal.SELL &&
-            h4.direction == GoldSignal.SELL &&
             h1.direction == GoldSignal.SELL
+
+        // Entry confirmation
 
         val buyEntryConfirmed =
             m15.direction == GoldSignal.BUY &&
@@ -466,12 +471,13 @@ object GoldAnalyzer {
             m30.direction != GoldSignal.BUY
 
         val direction = when {
-            buyScore >= 15 &&
+
+            buyScore >= MIN_SIGNAL_SCORE &&
                 higherBuy &&
                 buyEntryConfirmed ->
                 GoldSignal.BUY
 
-            sellScore >= 15 &&
+            sellScore >= MIN_SIGNAL_SCORE &&
                 higherSell &&
                 sellEntryConfirmed ->
                 GoldSignal.SELL
@@ -507,8 +513,6 @@ object GoldAnalyzer {
                 "M15 ATR noto'g'ri."
             )
         }
-
-        // Avoid excessive spread
 
         if (spread > executionAtr * 0.20) {
             return waitResult(
@@ -585,14 +589,14 @@ object GoldAnalyzer {
         return GoldAnalysisResult(
             signal = direction,
             confirmationScore = bestScore,
-            maximumScore = 20,
+            maximumScore = MAX_SCORE,
             entry = roundPrice(entry),
             stopLoss = roundPrice(stopLoss),
             takeProfit1 = roundPrice(tp1),
             takeProfit2 = roundPrice(tp2),
             takeProfit3 = roundPrice(tp3),
             explanation =
-                "D1, H4 va H1 trendi hamda M30, M15, M5 tasdiqlari tekshirildi.",
+                "D1 va H1 trendi, M30 vaziyati, M15 va M5 kirish tasdiqlari tekshirildi.",
             analyses = analyses
         )
     }
