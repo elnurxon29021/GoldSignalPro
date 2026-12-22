@@ -1,6 +1,7 @@
 
 package com.goldsinalpro
 
+import android.util.Log
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -10,10 +11,19 @@ object MarketDataClient {
 
     private const val BASE_URL = "https://biquote.io/api"
 
-    private val allowedIntervals =
-        setOf("5m", "15m", "30m", "1h", "4h", "1d")
+    private const val TAG = "GOLD_DATA"
+
+    private val allowedIntervals = setOf(
+        "5m",
+        "15m",
+        "30m",
+        "1h",
+        "4h",
+        "1d"
+    )
 
     private fun getJson(endpoint: String): JSONObject {
+
         val connection = URL("$BASE_URL$endpoint")
             .openConnection() as HttpURLConnection
 
@@ -21,8 +31,10 @@ object MarketDataClient {
             connection.requestMethod = "GET"
             connection.connectTimeout = 10000
             connection.readTimeout = 20000
+
             connection.setRequestProperty(
-                "Accept", "application/json"
+                "Accept",
+                "application/json"
             )
 
             val status = connection.responseCode
@@ -43,21 +55,40 @@ object MarketDataClient {
     }
 
     fun getGoldPrice(): MarketQuote {
-        val json = getJson("/XAUUSD?allowStale=false")
+
+        val json = getJson(
+            "/XAUUSD?allowStale=false"
+        )
 
         val quote = MarketQuote(
             symbol = json.getString("symbol"),
+
             bid = json.getDouble("bid"),
+
             ask = json.getDouble("ask"),
+
             mid = json.getDouble("mid"),
+
             timestamp = json.getString("timestamp"),
-            source = json.optString("source", "Unknown"),
-            marketState = json.optString(
-                "marketState", "unknown"
+
+            source = json.optString(
+                "source",
+                "Unknown"
             ),
-            stale = json.optBoolean("stale", true),
+
+            marketState = json.optString(
+                "marketState",
+                "unknown"
+            ),
+
+            stale = json.optBoolean(
+                "stale",
+                true
+            ),
+
             ageSeconds = json.optLong(
-                "quoteAgeSeconds", -1
+                "quoteAgeSeconds",
+                -1
             )
         )
 
@@ -93,9 +124,14 @@ object MarketDataClient {
         )
 
         val bars = json.getJSONArray("bars")
+
         val candles = mutableListOf<Candle>()
 
+        var openCount = 0
+        var invalidCount = 0
+
         for (i in 0 until bars.length()) {
+
             val bar = bars.getJSONObject(i)
 
             if (!bar.has("isOpen")) {
@@ -104,7 +140,10 @@ object MarketDataClient {
                 )
             }
 
-            if (bar.getBoolean("isOpen")) continue
+            if (bar.getBoolean("isOpen")) {
+                openCount++
+                continue
+            }
 
             val time = Instant.parse(
                 bar.getString("openTime")
@@ -112,14 +151,22 @@ object MarketDataClient {
 
             val candle = Candle(
                 time = time,
+
                 open = bar.getDouble("open"),
+
                 high = bar.getDouble("high"),
+
                 low = bar.getDouble("low"),
+
                 close = bar.getDouble("close"),
-                volume = bar.optLong("tickVolume", 0L)
+
+                volume = bar.optLong(
+                    "tickVolume",
+                    0L
+                )
             )
 
-            require(
+            val valid =
                 candle.open.isFinite() &&
                 candle.high.isFinite() &&
                 candle.low.isFinite() &&
@@ -127,14 +174,19 @@ object MarketDataClient {
                 candle.open > 0 &&
                 candle.close > 0 &&
                 candle.high >= maxOf(
-                    candle.open, candle.close
+                    candle.open,
+                    candle.close
                 ) &&
                 candle.low <= minOf(
-                    candle.open, candle.close
+                    candle.open,
+                    candle.close
                 ) &&
-                candle.high >= candle.low
-            ) {
-                "$interval: noto'g'ri candle"
+                candle.high >= candle.low &&
+                candle.volume >= 0
+
+            if (!valid) {
+                invalidCount++
+                continue
             }
 
             candles.add(candle)
@@ -144,9 +196,21 @@ object MarketDataClient {
             .distinctBy { it.time }
             .sortedBy { it.time }
 
-        require(result.size >= minOf(limit, 100)) {
-            "$interval: yetarli yopilgan sham kelmadi. " +
-                "Olingan: ${result.size}"
+        Log.d(
+            TAG,
+            "$interval | " +
+                "API=${bars.length()} | " +
+                "Yopiq=${candles.size} | " +
+                "Ochiq=$openCount | " +
+                "Noto'g'ri=$invalidCount | " +
+                "Takrorlanmagan=${result.size} | " +
+                "Limit=$limit"
+        )
+
+        require(result.size >= 200) {
+            "$interval: kamida 200 ta yopilgan sham kerak. " +
+                "Olingan: ${result.size}. " +
+                "API=${bars.length()}, ochiq=$openCount"
         }
 
         return result
@@ -156,7 +220,11 @@ object MarketDataClient {
         interval: String,
         limit: Int = 200
     ): List<Candle> {
-        return getCandles(interval, limit)
+
+        return getCandles(
+            interval = interval,
+            limit = limit
+        )
     }
 
     fun getFullSnapshot(): MarketSnapshot {
@@ -171,14 +239,33 @@ object MarketDataClient {
             "Bozor yopiq"
         }
 
+        Log.d(TAG, "XAUUSD ma'lumotlari olinmoqda")
+
+        val d1 = getHistoricalCandles("1d", 400)
+
+        val h4 = getHistoricalCandles("4h", 300)
+
+        val h1 = getHistoricalCandles("1h", 250)
+
+        val m30 = getHistoricalCandles("30m", 200)
+
+        val m15 = getHistoricalCandles("15m", 200)
+
+        val m5 = getHistoricalCandles("5m", 200)
+
+        Log.d(
+            TAG,
+            "BARCHA TIMEFRAME MA'LUMOTLARI TAYYOR"
+        )
+
         return MarketSnapshot(
             quote = quote,
-            d1 = getHistoricalCandles("1d", 400),
-            h4 = getHistoricalCandles("4h", 300),
-            h1 = getHistoricalCandles("1h", 250),
-            m30 = getHistoricalCandles("30m", 200),
-            m15 = getHistoricalCandles("15m", 200),
-            m5 = getHistoricalCandles("5m", 200)
+            d1 = d1,
+            h4 = h4,
+            h1 = h1,
+            m30 = m30,
+            m15 = m15,
+            m5 = m5
         )
     }
 }
