@@ -190,9 +190,18 @@ private const val ATR_PERIOD = 14
         candles: List<Candle>
     ): TimeframeAnalysis {
 
-        require(candles.size >= MIN_CANDLES) {
-            "$name: kamida 200 ta yopilgan sham kerak"
-        }
+        val minimumCandles = when (name) {
+    "D1" -> D1_MIN_CANDLES
+    "H1" -> H1_MIN_CANDLES
+    "M30" -> M30_MIN_CANDLES
+    "M15" -> M15_MIN_CANDLES
+    "M5" -> M5_MIN_CANDLES
+    else -> 200
+}
+
+require(candles.size >= minimumCandles) {
+    "$name: kamida $minimumCandles ta tarixiy sham kerak"
+}
 
         val sorted = candles.sortedBy { it.time }
 
