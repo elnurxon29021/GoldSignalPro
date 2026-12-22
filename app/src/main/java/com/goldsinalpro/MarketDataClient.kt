@@ -67,7 +67,7 @@ object MarketDataClient {
         limit: Int = 200
     ): List<Candle> {
 
-        val allowed = setOf("5m", "15m", "30m", "1h")
+        val allowed = setOf("5m", "15m", "30m", "1h", "1d")
 
         require(interval in allowed) {
             "Noto'g'ri timeframe"
