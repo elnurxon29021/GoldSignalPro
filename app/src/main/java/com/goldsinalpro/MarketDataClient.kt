@@ -109,18 +109,18 @@ object MarketDataClient {
 
     fun getFullSnapshot(): MarketSnapshot {
 
-        val quote = getGoldPrice()
+    val quote = getGoldPrice()
 
-        if (quote.stale || quote.marketState != "open") {
-            throw Exception("Bozor narxi eskirgan yoki yopiq")
-        }
-
-        return MarketSnapshot(
-            quote = quote,
-            h1 = getCandles("1h", 200),
-            m30 = getCandles("30m", 200),
-            m15 = getCandles("15m", 200),
-            m5 = getCandles("5m", 200)
-        )
+    if (quote.stale || quote.marketState != "open") {
+        throw Exception("Bozor narxi eskirgan yoki yopiq")
     }
+
+    return MarketSnapshot(
+        quote = quote,
+        d1 = getCandles("1d", 200),
+        h1 = getCandles("1h", 200),
+        m30 = getCandles("30m", 200),
+        m15 = getCandles("15m", 200),
+        m5 = getCandles("5m", 200)
+    )
 }
