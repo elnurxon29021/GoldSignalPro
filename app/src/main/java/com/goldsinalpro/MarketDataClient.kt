@@ -127,4 +127,5 @@ if (bar.getBoolean("isOpen")) continue
         m15 = getCandles("15m", 120),
         m5 = getCandles("5m", 120)
     )
+}   
 }
