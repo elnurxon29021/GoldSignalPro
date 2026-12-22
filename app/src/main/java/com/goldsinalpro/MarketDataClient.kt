@@ -161,8 +161,15 @@ object MarketDataClient {
                 "Noto'g'ri=$invalidCount | Natija=${result.size}"
         )
 
-        require(result.size >= 200) {
-            "$interval: kamida 200 ta yopilgan sham kerak. " +
+        // H1 uchun alohida minimal talab.
+        // EMA200 H1 da ishlatilmasligi kerak.
+        val minimumRequired = when (interval) {
+            "1h" -> 100
+            else -> 200
+        }
+
+        require(result.size >= minimumRequired) {
+            "$interval: kamida $minimumRequired ta yopilgan sham kerak. " +
                 "Olingan: ${result.size}"
         }
 
@@ -173,7 +180,11 @@ object MarketDataClient {
         interval: String,
         limit: Int = 200
     ): List<Candle> {
-        return getCandles(interval, limit)
+
+        return getCandles(
+            interval = interval,
+            limit = limit
+        )
     }
 
     fun getFullSnapshot(): MarketSnapshot {
@@ -196,7 +207,10 @@ object MarketDataClient {
         val m15 = getHistoricalCandles("15m", 200)
         val m5 = getHistoricalCandles("5m", 200)
 
-        Log.d(TAG, "H4 siz barcha timeframe ma'lumotlari tayyor")
+        Log.d(
+            TAG,
+            "Barcha timeframe ma'lumotlari tayyor"
+        )
 
         return MarketSnapshot(
             quote = quote,
