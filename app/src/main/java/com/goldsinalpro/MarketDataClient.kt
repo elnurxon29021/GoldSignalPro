@@ -20,7 +20,6 @@ object MarketDataClient {
     )
 
     private fun getJson(endpoint: String): JSONObject {
-
         val connection = URL("$BASE_URL$endpoint")
             .openConnection() as HttpURLConnection
 
@@ -52,7 +51,6 @@ object MarketDataClient {
     }
 
     fun getGoldPrice(): MarketQuote {
-
         val json = getJson("/XAUUSD?allowStale=false")
 
         val quote = MarketQuote(
@@ -137,8 +135,14 @@ object MarketDataClient {
                 candle.close.isFinite() &&
                 candle.open > 0 &&
                 candle.close > 0 &&
-                candle.high >= maxOf(candle.open, candle.close) &&
-                candle.low <= minOf(candle.open, candle.close) &&
+                candle.high >= maxOf(
+                    candle.open,
+                    candle.close
+                ) &&
+                candle.low <= minOf(
+                    candle.open,
+                    candle.close
+                ) &&
                 candle.high >= candle.low &&
                 candle.volume >= 0
 
@@ -157,14 +161,16 @@ object MarketDataClient {
         Log.d(
             TAG,
             "$interval | API=${bars.length()} | " +
-                "Yopiq=${candles.size} | Ochiq=$openCount | " +
-                "Noto'g'ri=$invalidCount | Natija=${result.size}"
+                "Yopiq=${candles.size} | " +
+                "Ochiq=$openCount | " +
+                "Noto'g'ri=$invalidCount | " +
+                "Natija=${result.size}"
         )
 
-        // H1 uchun alohida minimal talab.
-        // EMA200 H1 da ishlatilmasligi kerak.
         val minimumRequired = when (interval) {
+            "1d" -> 200
             "1h" -> 100
+            "30m", "15m", "5m" -> 150
             else -> 200
         }
 
