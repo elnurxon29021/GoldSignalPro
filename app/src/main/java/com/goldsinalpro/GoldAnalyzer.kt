@@ -367,21 +367,29 @@ object GoldAnalyzer {
         ) {
             return waitResult(0, emptyList(), "Narx ma'lumotlari noto'g'ri.")
         }
+        
+val analyses = mutableListOf<TimeframeAnalysis>()
 
-        val analyses = try {
-            listOf(
-                analyzeTimeframe("D1", snapshot.d1),
-                analyzeTimeframe("H1", snapshot.h1),
-                analyzeTimeframe("M30", snapshot.m30),
-                analyzeTimeframe("M15", snapshot.m15),
-                analyzeTimeframe("M5", snapshot.m5)
-            )
-        } catch (e: Exception) {
-            return waitResult(
-                0, emptyList(),
-                "Tahlil xatosi: ${e.message ?: "noma'lum xato"}"
-            )
-        }
+val timeframeData = listOf(
+    "D1" to snapshot.d1,
+    "H1" to snapshot.h1,
+    "M30" to snapshot.m30,
+    "M15" to snapshot.m15,
+    "M5" to snapshot.m5
+)
+
+for ((name, candles) in timeframeData) {
+    try {
+        val result = analyzeTimeframe(name, candles)
+        analyses.add(result)
+    } catch (e: Exception) {
+        return waitResult(
+            0,
+            analyses,
+            "$name tahlil xatosi: ${e.message}"
+        )
+    }
+}
 
         val d1 = analyses[0]
         val h1 = analyses[1]
