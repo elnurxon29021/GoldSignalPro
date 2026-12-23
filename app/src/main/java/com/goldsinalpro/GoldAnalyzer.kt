@@ -46,8 +46,6 @@ object GoldAnalyzer {
 
     private const val RSI_PERIOD = 14
     private const val ATR_PERIOD = 14
-    private const val MIN_CANDLES = 200
-
     private const val MAX_SCORE = 12
     private const val MIN_SIGNAL_SCORE = 9
 
@@ -96,8 +94,8 @@ object GoldAnalyzer {
             .map { max(-it, 0.0) }.average()
 
         for (i in RSI_PERIOD until changes.size) {
-            gain = (gain * 13 + max(changes[i], 0.0)) / 14
-            loss = (loss * 13 + max(-changes[i], 0.0)) / 14
+            gain = (gain * 13 + max(changes[i], 0.0)) / 14.0
+            loss = (loss * 13 + max(-changes[i], 0.0)) / 14.0
         }
 
         if (gain == 0.0 && loss == 0.0) return 50.0
@@ -124,7 +122,7 @@ object GoldAnalyzer {
         var result = ranges.take(ATR_PERIOD).average()
 
         for (i in ATR_PERIOD until ranges.size) {
-            result = (result * 13 + ranges[i]) / 14
+            result = (result * 13.0 + ranges[i]) / 14.0
         }
 
         return result
@@ -188,15 +186,15 @@ object GoldAnalyzer {
         ) return "BEARISH_ENGULFING"
 
         if (
-            body > 0 &&
-            lowerWick >= body * 2 &&
+            body > 0.0 &&
+            lowerWick >= body * 2.0 &&
             upperWick <= body &&
             current.close > current.open
         ) return "BULLISH_PIN_BAR"
 
         if (
-            body > 0 &&
-            upperWick >= body * 2 &&
+            body > 0.0 &&
+            upperWick >= body * 2.0 &&
             lowerWick <= body &&
             current.close < current.open
         ) return "BEARISH_PIN_BAR"
@@ -212,7 +210,7 @@ object GoldAnalyzer {
         val required = when (name) {
             "H1" -> 101
             "M30", "M15" -> 150
-            else -> MIN_CANDLES
+            else -> 200
         }
 
         val sorted = candles.sortedBy { it.time }
@@ -232,8 +230,8 @@ object GoldAnalyzer {
             it.high.isFinite() &&
             it.low.isFinite() &&
             it.close.isFinite() &&
-            it.open > 0 &&
-            it.close > 0 &&
+            it.open > 0.0 &&
+            it.close > 0.0 &&
             it.high >= max(it.open, it.close) &&
             it.low <= min(it.open, it.close) &&
             it.high >= it.low &&
@@ -249,11 +247,9 @@ object GoldAnalyzer {
         val e50 = ema(closes, 50)
         val e100 = ema(closes, 100)
 
-        // D1 va M5 uchun EMA200 saqlanadi.
-        // H1, M30 va M15 uchun EMA100 yo'nalishi ishlatiladi.
         val useEma200 = name == "D1" || name == "M5"
 
-        val e200: Double? = if (useEma200) {
+        val e200 = if (useEma200) {
             ema(closes, 200)
         } else {
             null
@@ -278,17 +274,15 @@ object GoldAnalyzer {
         }
 
         val currentRsi = rsi(closes)
-
         val currentMacd = macdHistogram(closes)
-
         val currentAtr = atr(sorted)
         val bands = bollinger(closes)
         val middleBand = (bands.first + bands.second) / 2.0
 
-        // Yaqinroq bozor strukturasini aniqlash
-val recent = sorted.takeLast(20)
-val support = recent.minOf { it.low }
-val resistance = recent.maxOf { it.high }
+        // Yaqin bozor strukturasi
+        val recent = sorted.takeLast(20)
+        val support = recent.minOf { it.low }
+        val resistance = recent.maxOf { it.high }
 
         val pattern = candlePattern(sorted)
 
@@ -296,8 +290,8 @@ val resistance = recent.maxOf { it.high }
             bullishTrend,
             e20 > e50,
             current > e20,
-            currentMacd > 0,
-            currentRsi > 50 && currentRsi < 70,
+            currentMacd > 0.0,
+            currentRsi > 50.0 && currentRsi < 70.0,
             current > middleBand,
             current > e100,
             pattern == "BULLISH_ENGULFING" ||
@@ -308,8 +302,8 @@ val resistance = recent.maxOf { it.high }
             bearishTrend,
             e20 < e50,
             current < e20,
-            currentMacd < 0,
-            currentRsi < 50 && currentRsi > 30,
+            currentMacd < 0.0,
+            currentRsi < 50.0 && currentRsi > 30.0,
             current < middleBand,
             current < e100,
             pattern == "BEARISH_ENGULFING" ||
@@ -387,9 +381,9 @@ val resistance = recent.maxOf { it.high }
             !quote.bid.isFinite() ||
             !quote.ask.isFinite() ||
             !quote.mid.isFinite() ||
-            quote.bid <= 0 ||
+            quote.bid <= 0.0 ||
             quote.ask < quote.bid ||
-            quote.mid <= 0
+            quote.mid <= 0.0
         ) {
             return waitResult(
                 0,
@@ -410,8 +404,7 @@ val resistance = recent.maxOf { it.high }
 
         for ((name, candles) in timeframeData) {
             try {
-                val result = analyzeTimeframe(name, candles)
-                analyses.add(result)
+                analyses.add(analyzeTimeframe(name, candles))
             } catch (e: Exception) {
                 return waitResult(
                     0,
@@ -448,6 +441,7 @@ val resistance = recent.maxOf { it.high }
             m30.direction == GoldSignal.BUY &&
             m15.direction == GoldSignal.BUY &&
             m5.direction == GoldSignal.BUY &&
+            m5.rsi < 75.0 &&
             m5.candlePattern != "BEARISH_ENGULFING" &&
             m5.candlePattern != "BEARISH_PIN_BAR"
 
@@ -456,6 +450,7 @@ val resistance = recent.maxOf { it.high }
             m30.direction == GoldSignal.SELL &&
             m15.direction == GoldSignal.SELL &&
             m5.direction == GoldSignal.SELL &&
+            m5.rsi > 25.0 &&
             m5.candlePattern != "BULLISH_ENGULFING" &&
             m5.candlePattern != "BULLISH_PIN_BAR"
 
@@ -486,7 +481,7 @@ val resistance = recent.maxOf { it.high }
         val spread = quote.ask - quote.bid
         val executionAtr = m15.atr
 
-        if (!executionAtr.isFinite() || executionAtr <= 0) {
+        if (!executionAtr.isFinite() || executionAtr <= 0.0) {
             return waitResult(
                 bestScore,
                 analyses,
@@ -502,56 +497,64 @@ val resistance = recent.maxOf { it.high }
             )
         }
 
+        // Stop Loss va Take Profit
         val stopLoss: Double
         val tp1: Double
         val tp2: Double
         val tp3: Double
+
+        val risk = max(executionAtr * 1.2, spread * 2.0)
 
         if (direction == GoldSignal.BUY) {
 
             val structuralStop = m15.support - executionAtr * 0.2
             val structuralRisk = entry - structuralStop
 
-            if (
-                structuralRisk <= 0 ||
-                structuralRisk > executionAtr * 2.5
+            val finalRisk = if (
+                structuralRisk > 0.0 &&
+                structuralRisk <= executionAtr * 2.5
             ) {
-                return waitResult(
-                    bestScore,
-                    analyses,
-                    "BUY uchun xavfsiz Stop Loss zonasi topilmadi."
-                )
+                max(risk, structuralRisk)
+            } else {
+                risk
             }
 
-            val risk = max(executionAtr * 1.2, structuralRisk)
-
-            stopLoss = entry - risk
-            tp1 = entry + risk * 1.5
-            tp2 = entry + risk * 2.5
-            tp3 = entry + risk * 3.5
+            stopLoss = entry - finalRisk
+            tp1 = entry + finalRisk * 1.5
+            tp2 = entry + finalRisk * 2.5
+            tp3 = entry + finalRisk * 3.5
 
         } else {
 
             val structuralStop = m15.resistance + executionAtr * 0.2
             val structuralRisk = structuralStop - entry
 
-            if (
-                structuralRisk <= 0 ||
-                structuralRisk > executionAtr * 2.5
+            val finalRisk = if (
+                structuralRisk > 0.0 &&
+                structuralRisk <= executionAtr * 2.5
             ) {
-                return waitResult(
-                    bestScore,
-                    analyses,
-                    "SELL uchun xavfsiz Stop Loss zonasi topilmadi."
-                )
+                max(risk, structuralRisk)
+            } else {
+                risk
             }
 
-            val risk = max(executionAtr * 1.2, structuralRisk)
+            stopLoss = entry + finalRisk
+            tp1 = entry - finalRisk * 1.5
+            tp2 = entry - finalRisk * 2.5
+            tp3 = entry - finalRisk * 3.5
+        }
 
-            stopLoss = entry + risk
-            tp1 = entry - risk * 1.5
-            tp2 = entry - risk * 2.5
-            tp3 = entry - risk * 3.5
+        if (
+            !stopLoss.isFinite() ||
+            !tp1.isFinite() ||
+            !tp2.isFinite() ||
+            !tp3.isFinite()
+        ) {
+            return waitResult(
+                bestScore,
+                analyses,
+                "Stop Loss yoki Take Profit hisoblash xatosi."
+            )
         }
 
         return GoldAnalysisResult(
@@ -564,7 +567,7 @@ val resistance = recent.maxOf { it.high }
             takeProfit2 = roundPrice(tp2),
             takeProfit3 = roundPrice(tp3),
             explanation =
-                "H1 asosiy trend, M30 struktura, M15 va M5 tasdiqlari tekshirildi. D1 yordamchi filtr.",
+                "H1 asosiy trend, M30 struktura, M15 va M5 tasdiqlari tekshirildi. D1 yordamchi filtr. SL va TP ATR asosida hisoblandi.",
             analyses = analyses
         )
     }
