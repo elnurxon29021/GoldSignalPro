@@ -209,13 +209,17 @@ object GoldAnalyzer {
         candles: List<Candle>
     ): TimeframeAnalysis {
 
-        val required = if (name == "H1") 101 else MIN_CANDLES
-
-        require(candles.size >= required) {
-            "$name: kamida $required ta yopilgan sham kerak. Olingan: ${candles.size}"
+        val required = when (name) {
+            "H1" -> 101
+            "M30", "M15" -> 150
+            else -> MIN_CANDLES
         }
 
         val sorted = candles.sortedBy { it.time }
+
+        require(sorted.size >= required) {
+            "$name: kamida $required ta yopilgan sham kerak. Olingan: ${sorted.size}"
+        }
 
         require(sorted.zipWithNext().all {
             it.first.time < it.second.time
@@ -241,47 +245,44 @@ object GoldAnalyzer {
         val closes = sorted.map { it.close }
         val current = closes.last()
 
-        
-val e20 = ema(closes, 20)
-val e50 = ema(closes, 50)
-val e100 = ema(closes, 100)
+        val e20 = ema(closes, 20)
+        val e50 = ema(closes, 50)
+        val e100 = ema(closes, 100)
 
-val e200: Double? = if (name == "H1") {
-    null
-} else {
-    ema(closes, 200)
-}
+        // D1 va M5 uchun EMA200 saqlanadi.
+        // H1, M30 va M15 uchun EMA100 yo'nalishi ishlatiladi.
+        val useEma200 = name == "D1" || name == "M5"
 
-val previousE100 = if (name == "H1") {
-    ema(closes.dropLast(1), 100)
-} else {
-    null
-}
+        val e200: Double? = if (useEma200) {
+            ema(closes, 200)
+        } else {
+            null
+        }
 
-val bullishTrend = if (name == "H1") {
-    e50 > e100 && e100 > previousE100!!
-} else {
-    e50 > e100 && e100 > e200!!
-}
+        val previousE100 = if (!useEma200) {
+            ema(closes.dropLast(1), 100)
+        } else {
+            null
+        }
 
-val bearishTrend = if (name == "H1") {
-    e50 < e100 && e100 < previousE100!!
-} else {
-    e50 < e100 && e100 < e200!!
-}
+        val bullishTrend = if (useEma200) {
+            e50 > e100 && e100 > e200!!
+        } else {
+            e50 > e100 && e100 > previousE100!!
+        }
+
+        val bearishTrend = if (useEma200) {
+            e50 < e100 && e100 < e200!!
+        } else {
+            e50 < e100 && e100 < previousE100!!
+        }
 
         val currentRsi = rsi(closes)
-        val currentMacd = try {
-    macdHistogram(closes)
-} catch (e: Exception) {
-    throw IllegalArgumentException(
-        "$name MACD xatosi: ${e.message}"
-    )
-}
+
+        val currentMacd = macdHistogram(closes)
 
         val currentAtr = atr(sorted)
         val bands = bollinger(closes)
-
         val middleBand = (bands.first + bands.second) / 2.0
 
         val recent = sorted.takeLast(50)
@@ -375,7 +376,8 @@ val bearishTrend = if (name == "H1") {
 
         if (quote.stale || quote.marketState != "open") {
             return waitResult(
-                0, emptyList(),
+                0,
+                emptyList(),
                 "Narx eskirgan yoki bozor yopiq."
             )
         }
@@ -388,31 +390,35 @@ val bearishTrend = if (name == "H1") {
             quote.ask < quote.bid ||
             quote.mid <= 0
         ) {
-            return waitResult(0, emptyList(), "Narx ma'lumotlari noto'g'ri.")
+            return waitResult(
+                0,
+                emptyList(),
+                "Narx ma'lumotlari noto'g'ri."
+            )
         }
-        
-val analyses = mutableListOf<TimeframeAnalysis>()
 
-val timeframeData = listOf(
-    "D1" to snapshot.d1,
-    "H1" to snapshot.h1,
-    "M30" to snapshot.m30,
-    "M15" to snapshot.m15,
-    "M5" to snapshot.m5
-)
+        val analyses = mutableListOf<TimeframeAnalysis>()
 
-for ((name, candles) in timeframeData) {
-    try {
-        val result = analyzeTimeframe(name, candles)
-        analyses.add(result)
-    } catch (e: Exception) {
-        return waitResult(
-            0,
-            analyses,
-            "$name tahlil xatosi: ${e.message}"
+        val timeframeData = listOf(
+            "D1" to snapshot.d1,
+            "H1" to snapshot.h1,
+            "M30" to snapshot.m30,
+            "M15" to snapshot.m15,
+            "M5" to snapshot.m5
         )
-    }
-}
+
+        for ((name, candles) in timeframeData) {
+            try {
+                val result = analyzeTimeframe(name, candles)
+                analyses.add(result)
+            } catch (e: Exception) {
+                return waitResult(
+                    0,
+                    analyses,
+                    "$name tahlil xatosi: ${e.message}"
+                )
+            }
+        }
 
         val d1 = analyses[0]
         val h1 = analyses[1]
@@ -480,12 +486,17 @@ for ((name, candles) in timeframeData) {
         val executionAtr = m15.atr
 
         if (!executionAtr.isFinite() || executionAtr <= 0) {
-            return waitResult(bestScore, analyses, "M15 ATR noto'g'ri.")
+            return waitResult(
+                bestScore,
+                analyses,
+                "M15 ATR noto'g'ri."
+            )
         }
 
         if (spread > executionAtr * 0.20) {
             return waitResult(
-                bestScore, analyses,
+                bestScore,
+                analyses,
                 "Spread M15 ATR ga nisbatan juda katta."
             )
         }
@@ -496,12 +507,17 @@ for ((name, candles) in timeframeData) {
         val tp3: Double
 
         if (direction == GoldSignal.BUY) {
+
             val structuralStop = m15.support - executionAtr * 0.2
             val structuralRisk = entry - structuralStop
 
-            if (structuralRisk <= 0 || structuralRisk > executionAtr * 2.5) {
+            if (
+                structuralRisk <= 0 ||
+                structuralRisk > executionAtr * 2.5
+            ) {
                 return waitResult(
-                    bestScore, analyses,
+                    bestScore,
+                    analyses,
                     "BUY uchun xavfsiz Stop Loss zonasi topilmadi."
                 )
             }
@@ -514,12 +530,17 @@ for ((name, candles) in timeframeData) {
             tp3 = entry + risk * 3.5
 
         } else {
+
             val structuralStop = m15.resistance + executionAtr * 0.2
             val structuralRisk = structuralStop - entry
 
-            if (structuralRisk <= 0 || structuralRisk > executionAtr * 2.5) {
+            if (
+                structuralRisk <= 0 ||
+                structuralRisk > executionAtr * 2.5
+            ) {
                 return waitResult(
-                    bestScore, analyses,
+                    bestScore,
+                    analyses,
                     "SELL uchun xavfsiz Stop Loss zonasi topilmadi."
                 )
             }
