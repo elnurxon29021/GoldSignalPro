@@ -81,10 +81,15 @@ object GoldAnalyzer {
     }
 
     private fun rsi(values: List<Double>): Double {
+        require(values.size > 14)
+
         val changes = values.zipWithNext { a, b -> b - a }
 
-        var gain = changes.take(14).map { max(it, 0.0) }.average()
-        var loss = changes.take(14).map { max(-it, 0.0) }.average()
+        var gain = changes.take(14)
+            .map { max(it, 0.0) }.average()
+
+        var loss = changes.take(14)
+            .map { max(-it, 0.0) }.average()
 
         for (i in 14 until changes.size) {
             gain = (gain * 13.0 + max(changes[i], 0.0)) / 14.0
@@ -109,6 +114,8 @@ object GoldAnalyzer {
             )
         }
 
+        require(ranges.size >= 14)
+
         var result = ranges.take(14).average()
 
         for (i in 14 until ranges.size) {
@@ -119,6 +126,8 @@ object GoldAnalyzer {
     }
 
     private fun macdHistogram(values: List<Double>): Double {
+        require(values.size >= 60)
+
         val fast = emaSeries(values, 12)
         val slow = emaSeries(values, 26)
 
@@ -204,13 +213,13 @@ object GoldAnalyzer {
         val sorted = candles.sortedBy { it.time }
 
         require(sorted.size >= required) {
-            "$name: kamida $required ta yopilgan sham kerak. Olingan: ${sorted.size}"
+            "$name: kamida $required ta sham kerak."
         }
 
         require(sorted.zipWithNext().all {
             it.first.time < it.second.time
         }) {
-            "$name: shamlar vaqti noto'g'ri yoki takrorlangan."
+            "$name: shamlar vaqti takrorlangan."
         }
 
         require(sorted.all {
@@ -225,7 +234,7 @@ object GoldAnalyzer {
             it.high >= it.low &&
             it.volume >= 0
         }) {
-            "$name: noto'g'ri candle ma'lumoti."
+            "$name: noto'g'ri sham ma'lumoti."
         }
 
         val closes = sorted.map { it.close }
@@ -241,20 +250,16 @@ object GoldAnalyzer {
             ema(closes, 200)
         } else null
 
-        val previousE100 = if (!useEma200) {
-            ema(closes.dropLast(1), 100)
-        } else null
-
         val bullishTrend = if (useEma200) {
             e50 > e100 && e100 > e200!!
         } else {
-            e50 > e100 && e100 > previousE100!!
+            e50 > e100
         }
 
         val bearishTrend = if (useEma200) {
             e50 < e100 && e100 < e200!!
         } else {
-            e50 < e100 && e100 < previousE100!!
+            e50 < e100
         }
 
         val currentRsi = rsi(closes)
@@ -263,6 +268,7 @@ object GoldAnalyzer {
         val bands = bollinger(closes)
         val middle = (bands.first + bands.second) / 2.0
 
+        // Yaqin 20 ta yopilgan sham asosida struktura.
         val recent = sorted.takeLast(20)
         val support = recent.minOf { it.low }
         val resistance = recent.maxOf { it.high }
@@ -274,7 +280,7 @@ object GoldAnalyzer {
             e20 > e50,
             current > e20,
             currentMacd > 0.0,
-            currentRsi > 50.0 && currentRsi < 70.0,
+            currentRsi in 50.0..70.0,
             current > middle,
             current > e100,
             pattern == "BULLISH_ENGULFING" ||
@@ -286,7 +292,7 @@ object GoldAnalyzer {
             e20 < e50,
             current < e20,
             currentMacd < 0.0,
-            currentRsi < 50.0 && currentRsi > 30.0,
+            currentRsi in 30.0..50.0,
             current < middle,
             current < e100,
             pattern == "BEARISH_ENGULFING" ||
@@ -353,7 +359,11 @@ object GoldAnalyzer {
         val quote = snapshot.quote
 
         if (quote.stale || quote.marketState != "open") {
-            return waitResult(0, emptyList(), "Narx eskirgan yoki bozor yopiq.")
+            return waitResult(
+                0,
+                emptyList(),
+                "Narx eskirgan yoki bozor yopiq."
+            )
         }
 
         if (
@@ -364,7 +374,11 @@ object GoldAnalyzer {
             quote.ask < quote.bid ||
             quote.mid <= 0.0
         ) {
-            return waitResult(0, emptyList(), "Narx ma'lumotlari noto'g'ri.")
+            return waitResult(
+                0,
+                emptyList(),
+                "Narx ma'lumotlari noto'g'ri."
+            )
         }
 
         val analyses = mutableListOf<TimeframeAnalysis>()
@@ -415,13 +429,15 @@ object GoldAnalyzer {
             h1.direction == GoldSignal.BUY &&
             m30.direction == GoldSignal.BUY &&
             m15.direction == GoldSignal.BUY &&
-            m5.direction == GoldSignal.BUY
+            m5.direction == GoldSignal.BUY &&
+            d1.direction != GoldSignal.SELL
 
         val sellConfirmed =
             h1.direction == GoldSignal.SELL &&
             m30.direction == GoldSignal.SELL &&
             m15.direction == GoldSignal.SELL &&
-            m5.direction == GoldSignal.SELL
+            m5.direction == GoldSignal.SELL &&
+            d1.direction != GoldSignal.BUY
 
         val direction = when {
             buyScore >= MIN_SIGNAL_SCORE && buyConfirmed ->
@@ -437,7 +453,7 @@ object GoldAnalyzer {
             return waitResult(
                 bestScore,
                 analyses,
-                "Timeframe tasdiqlari yetarli emas."
+                "Trend tasdiqlari yetarli emas. Kutish kerak."
             )
         }
 
@@ -454,26 +470,68 @@ object GoldAnalyzer {
             return waitResult(bestScore, analyses, "M15 ATR noto'g'ri.")
         }
 
-        if (spread > executionAtr * 0.20) {
+        if (spread > executionAtr * 0.15) {
             return waitResult(bestScore, analyses, "Spread juda katta.")
         }
 
-        // Kechikkan kirish filtri
+        // Kechikkan kirish va haddan tashqari cho'zilgan narx filtri.
         if (
             direction == GoldSignal.BUY &&
-            (m5.rsi >= 72.0 || entry - m5.ema20 > executionAtr * 1.2)
+            (m5.rsi >= 70.0 || entry - m5.ema20 > executionAtr)
         ) {
-            return waitResult(bestScore, analyses, "BUY kirishi kechikkan. Qayta tasdiq kuting.")
+            return waitResult(
+                bestScore,
+                analyses,
+                "BUY kechikkan. Yangi tasdiq kuting."
+            )
         }
 
         if (
             direction == GoldSignal.SELL &&
-            (m5.rsi <= 28.0 || m5.ema20 - entry > executionAtr * 1.2)
+            (m5.rsi <= 30.0 || m5.ema20 - entry > executionAtr)
         ) {
-            return waitResult(bestScore, analyses, "SELL kirishi kechikkan. Qayta tasdiq kuting.")
+            return waitResult(
+                bestScore,
+                analyses,
+                "SELL kechikkan. Yangi tasdiq kuting."
+            )
         }
 
-        val risk = max(executionAtr * 1.2, spread * 2.0)
+        val structuralStop: Double
+        val structuralRisk: Double
+
+        if (direction == GoldSignal.BUY) {
+            structuralStop = m15.support - executionAtr * 0.2
+            structuralRisk = entry - structuralStop
+        } else {
+            structuralStop = m15.resistance + executionAtr * 0.2
+            structuralRisk = structuralStop - entry
+        }
+
+        if (
+            !structuralRisk.isFinite() ||
+            structuralRisk <= 0.0 ||
+            structuralRisk > executionAtr * 3.0
+        ) {
+            return waitResult(
+                bestScore,
+                analyses,
+                "Yaroqli strukturaviy Stop Loss topilmadi."
+            )
+        }
+
+        val risk = max(
+            structuralRisk,
+            executionAtr * 1.2
+        )
+
+        if (risk > executionAtr * 3.0) {
+            return waitResult(
+                bestScore,
+                analyses,
+                "Stop Loss masofasi juda katta."
+            )
+        }
 
         val stopLoss: Double
         val tp1: Double
@@ -481,34 +539,15 @@ object GoldAnalyzer {
         val tp3: Double
 
         if (direction == GoldSignal.BUY) {
-
-            val structuralStop = m15.support - executionAtr * 0.2
-            val structuralRisk = entry - structuralStop
-
-            val finalRisk = if (
-                structuralRisk > 0.0 &&
-                structuralRisk <= executionAtr * 2.5
-            ) max(risk, structuralRisk) else risk
-
-            stopLoss = entry - finalRisk
-            tp1 = entry + finalRisk * 1.5
-            tp2 = entry + finalRisk * 2.5
-            tp3 = entry + finalRisk * 3.5
-
+            stopLoss = entry - risk
+            tp1 = entry + risk * 1.5
+            tp2 = entry + risk * 2.0
+            tp3 = entry + risk * 3.0
         } else {
-
-            val structuralStop = m15.resistance + executionAtr * 0.2
-            val structuralRisk = structuralStop - entry
-
-            val finalRisk = if (
-                structuralRisk > 0.0 &&
-                structuralRisk <= executionAtr * 2.5
-            ) max(risk, structuralRisk) else risk
-
-            stopLoss = entry + finalRisk
-            tp1 = entry - finalRisk * 1.5
-            tp2 = entry - finalRisk * 2.5
-            tp3 = entry - finalRisk * 3.5
+            stopLoss = entry + risk
+            tp1 = entry - risk * 1.5
+            tp2 = entry - risk * 2.0
+            tp3 = entry - risk * 3.0
         }
 
         if (
@@ -517,7 +556,11 @@ object GoldAnalyzer {
             !tp2.isFinite() ||
             !tp3.isFinite()
         ) {
-            return waitResult(bestScore, analyses, "SL/TP hisoblash xatosi.")
+            return waitResult(
+                bestScore,
+                analyses,
+                "SL/TP hisoblashda xato."
+            )
         }
 
         return GoldAnalysisResult(
@@ -529,7 +572,8 @@ object GoldAnalyzer {
             takeProfit1 = roundPrice(tp1),
             takeProfit2 = roundPrice(tp2),
             takeProfit3 = roundPrice(tp3),
-            explanation = "D1, H1, M30, M15 va M5 trend tasdiqlari, kechikkan kirish filtri va ATR asosidagi SL/TP tekshirildi.",
+            explanation =
+                "D1 yo'nalishi, H1 trend, M30 struktura, M15 va M5 tasdiqlari, RSI, MACD, ATR va kechikkan kirish filtri tekshirildi.",
             analyses = analyses
         )
     }
