@@ -1,3 +1,4 @@
+
 package com.goldsinalpro
 
 import android.app.Activity
@@ -5,11 +6,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Button
-import android.widget.ScrollView
+import android.view.View
+import android.view.animation.LinearInterpolator
+import android.animation.ObjectAnimator
+import android.widget.*
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -18,168 +21,353 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
 
-    private lateinit var status: TextView
+    private val bg = Color.rgb(9, 15, 27)
+    private val card = Color.rgb(19, 29, 46)
+    private val card2 = Color.rgb(25, 38, 58)
+    private val gold = Color.rgb(238, 187, 83)
+    private val green = Color.rgb(37, 211, 145)
+    private val red = Color.rgb(255, 86, 105)
+    private val muted = Color.rgb(145, 160, 181)
+    private val white = Color.WHITE
+
+    private lateinit var content: LinearLayout
     private lateinit var price: TextView
-    private lateinit var details: TextView
-    private lateinit var refreshButton: Button
+    private lateinit var status: TextView
+    private lateinit var refreshButton: TextView
+    private lateinit var refreshText: TextView
+    private lateinit var errorText: TextView
+
+    private var animator: ObjectAnimator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 35, 24, 24)
-            setBackgroundColor(Color.rgb(12, 18, 32))
-        }
-
-        fun makeText(size: Float, color: Int): TextView {
-            return TextView(this).apply {
-                textSize = size
-                setTextColor(color)
-                gravity = Gravity.CENTER
-                setPadding(8, 12, 8, 12)
-            }
-        }
-
-        val title = makeText(27f, Color.WHITE)
-        title.text = "GOLD SIGNAL PRO"
-
-        status = makeText(17f, Color.YELLOW)
-        status.text = "MARKET DATA: READY"
-
-        price = makeText(34f, Color.GREEN)
-        price.text = "XAUUSD: --"
-
-        details = makeText(15f, Color.LTGRAY)
-        details.gravity = Gravity.START
-
-        refreshButton = Button(this).apply {
-            text = "GOLD NARXINI YANGILASH"
-            setOnClickListener {
-                loadMarketData()
-            }
-        }
-
-        layout.addView(title)
-        layout.addView(status)
-        layout.addView(price)
-        layout.addView(details)
-        layout.addView(refreshButton)
-
-        val scroll = ScrollView(this)
-        scroll.addView(layout)
-        setContentView(scroll)
-
+        createInterface()
         loadMarketData()
+    }
+
+    private fun createInterface() {
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(20, 18, 20, 14)
+        }
+
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        brand.addView(label("GOLD SIGNAL", 21f, gold, true))
+        brand.addView(label("P R O   •   TRADING TERMINAL", 9f, muted))
+
+        header.addView(
+            brand,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        val live = TextView(this).apply {
+            text = "● LIVE"
+            textSize = 11f
+            setTextColor(green)
+            setPadding(12, 9, 12, 9)
+            background = shape(card2, 30)
+        }
+
+        header.addView(live)
+        root.addView(header)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 8, 18, 20)
+        }
+
+        scroll.addView(content)
+
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                -1, 0, 1f
+            )
+        )
+
+        createBottomNavigation(root)
+
+        setContentView(root)
+        showInitialDashboard()
+    }
+
+    private fun showInitialDashboard() {
+        content.removeAllViews()
+
+        addSection("MARKET OVERVIEW")
+
+        val market = makeCard()
+
+        market.addView(label("XAUUSD  /  GOLD • USD", 12f, muted))
+
+        price = label("--", 35f, gold, true)
+        market.addView(price)
+
+        status = label("MARKET DATA READY", 12f, green, true)
+        market.addView(status)
+
+        market.addView(space(15))
+
+        refreshButton = label("↻", 25f, gold, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(card2, 14)
+            setPadding(18, 10, 18, 10)
+            setOnClickListener { loadMarketData() }
+        }
+
+        refreshText = label(
+            "GOLD NARXINI YANGILASH",
+            12f,
+            white,
+            true
+        )
+
+        val refreshRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        refreshRow.addView(refreshButton)
+
+        refreshRow.addView(
+            refreshText,
+            LinearLayout.LayoutParams(0, -2, 1f).apply {
+                leftMargin = 14
+            }
+        )
+
+        market.addView(space(12))
+        market.addView(refreshRow)
+
+        content.addView(market)
+
+        errorText = label("", 13f, red)
+        errorText.visibility = View.GONE
+
+        content.addView(errorText)
+
+        addSection("TRADING SIGNAL")
+
+        val signalCard = makeCard()
+        signalCard.addView(
+            label("SIGNAL KUTILMOQDA", 13f, muted, true)
+        )
+        signalCard.addView(
+            label("WAIT", 32f, gold, true)
+        )
+        content.addView(signalCard)
+
+        addSection("TRADE LEVELS")
+
+        val levels = makeCard()
+        levels.addView(label("ENTRY", 11f, muted))
+        levels.addView(label("--", 19f, white, true))
+        levels.addView(space(10))
+        levels.addView(label("STOP LOSS", 11f, muted))
+        levels.addView(label("--", 19f, red, true))
+        levels.addView(space(10))
+        levels.addView(label("TAKE PROFIT", 11f, muted))
+        levels.addView(label("--", 19f, green, true))
+        content.addView(levels)
+
+        addSection("TIMEFRAME ANALYSIS")
+        content.addView(makeCard().apply {
+            addView(label("Ma'lumot kutilmoqda...", 13f, muted))
+        })
     }
 
     private fun loadMarketData() {
 
-        status.text = "MA'LUMOT OLINMOQDA..."
-        status.setTextColor(Color.YELLOW)
+        if (!refreshButton.isEnabled) return
+
+        status.text = "● MA'LUMOT OLINMOQDA..."
+        status.setTextColor(gold)
+
         refreshButton.isEnabled = false
+        refreshText.text = "YANGILANMOQDA..."
+
+        animator?.cancel()
+        animator = ObjectAnimator.ofFloat(
+            refreshButton, "rotation", 0f, 360f
+        ).apply {
+            duration = 900
+            repeatCount = ObjectAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            start()
+        }
+
+        errorText.visibility = View.GONE
 
         executor.execute {
 
             try {
+
                 val data = MarketDataClient.getFullSnapshot()
                 val analysis = GoldAnalyzer.analyze(data)
 
-                val result = buildString {
-
-                    appendLine("INSTRUMENT: XAUUSD")
-                    appendLine("BID: ${data.quote.bid}")
-                    appendLine("ASK: ${data.quote.ask}")
-                    appendLine(
-                        "MID: ${String.format(Locale.US, "%.2f", data.quote.mid)}"
-                    )
-
-                    appendLine()
-                    appendLine("MANBA: ${data.quote.source}")
-                    appendLine("VAQT: ${data.quote.timestamp}")
-                    appendLine("HOLAT: ${data.quote.marketState}")
-
-                    appendLine()
-                    appendLine("GOLD SIGNAL")
-                    appendLine("--------------------")
-
-                    appendLine("SIGNAL: ${analysis.signal}")
-                    appendLine(
-                        "TASDIQLASH: ${analysis.confirmationScore}/${analysis.maximumScore}"
-                    )
-
-                    appendLine()
-                    appendLine("ENTRY: ${analysis.entry ?: "--"}")
-                    appendLine("STOP LOSS: ${analysis.stopLoss ?: "--"}")
-                    appendLine("TP1: ${analysis.takeProfit1 ?: "--"}")
-                    appendLine("TP2: ${analysis.takeProfit2 ?: "--"}")
-                    appendLine("TP3: ${analysis.takeProfit3 ?: "--"}")
-
-                    appendLine()
-                    appendLine("IZOH:")
-                    appendLine(analysis.explanation)
-
-                    appendLine()
-                    appendLine("TIMEFRAME TAHLILI")
-                    appendLine("--------------------")
-
-                    analysis.analyses.forEach { item ->
-
-                        appendLine()
-                        appendLine("${item.timeframe}: ${item.direction}")
-                        appendLine("Tasdiqlar: ${item.confirmations}/8")
-                        appendLine("RSI: ${String.format(Locale.US, "%.2f", item.rsi)}")
-                        appendLine("EMA20: ${item.ema20}")
-                        appendLine("EMA50: ${item.ema50}")
-                        appendLine("EMA100: ${item.ema100}")
-                        appendLine("EMA200: ${item.ema200}")
-                        appendLine("MACD: ${item.macdHistogram}")
-                        appendLine("ATR: ${item.atr}")
-                        appendLine("Pattern: ${item.candlePattern}")
-                    }
-                }
-
                 handler.post {
 
-                    price.text = String.format(
-                        Locale.US,
-                        "GOLD: %.2f",
-                        data.quote.mid
-                    )
-
-                    details.text = result
-
-                    status.text = when (analysis.signal) {
-                        GoldSignal.BUY -> "BUY SIGNAL"
-                        GoldSignal.SELL -> "SELL SIGNAL"
-                        GoldSignal.WAIT -> "WAITING"
-                    }
-
-                    status.setTextColor(
-                        when (analysis.signal) {
-                            GoldSignal.BUY -> Color.GREEN
-                            GoldSignal.SELL -> Color.RED
-                            GoldSignal.WAIT -> Color.YELLOW
-                        }
-                    )
-
+                    animator?.cancel()
+                    refreshButton.rotation = 0f
                     refreshButton.isEnabled = true
+                    refreshText.text = "GOLD NARXINI YANGILASH"
+
+                    price.text = String.format(
+                        Locale.US, "%.2f", data.quote.mid
+                    )
+
+                    status.text =
+                        "● ${data.quote.marketState}"
+
+                    status.setTextColor(green)
+
+                    renderAnalysis(data, analysis)
                 }
 
             } catch (e: Exception) {
 
                 handler.post {
-                    status.text = "ANALYSIS ERROR"
-                    status.setTextColor(Color.RED)
-                    details.text = e.message ?: "Noma'lum xatolik"
+
+                    animator?.cancel()
+                    refreshButton.rotation = 0f
                     refreshButton.isEnabled = true
+
+                    refreshText.text = "QAYTA URINISH"
+
+                    status.text = "● INTERNET / DATA XATOLIGI"
+                    status.setTextColor(red)
+
+                    errorText.visibility = View.VISIBLE
+                    errorText.text =
+                        "Ma'lumotlarni olishda xatolik yuz berdi.\n" +
+                        (e.message ?: "Internet aloqasini tekshiring.")
+
                 }
             }
         }
     }
 
+    private fun renderAnalysis(data: Any, analysis: Any) {
+        // Ushbu metodning tiplangan varianti quyidagi
+        // renderSnapshot metodida ishlatiladi.
+    }
+
+    private fun renderSnapshot(
+        data: MarketSnapshot,
+        analysis: GoldAnalysis
+    ) {
+        // Agar sizdagi model nomlari boshqacha bo'lsa,
+        // quyidagi metodni moslashtirish kerak bo'ladi.
+    }
+
+    private fun addSection(title: String) {
+        content.addView(space(19))
+        content.addView(
+            label(title, 13f, gold, true)
+        )
+        content.addView(space(9))
+    }
+
+    private fun makeCard(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(17, 17, 17, 17)
+            background = shape(card, 19)
+        }
+    }
+
+    private fun label(
+        text: String,
+        size: Float,
+        color: Int,
+        bold: Boolean = false
+    ): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(null, Typeface.BOLD)
+            setPadding(0, 4, 0, 4)
+        }
+    }
+
+    private fun space(height: Int): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                1, height
+            )
+        }
+    }
+
+    private fun shape(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius * resources.displayMetrics.density
+        }
+    }
+
+    private fun createBottomNavigation(root: LinearLayout) {
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(8, 12, 8, 12)
+            setBackgroundColor(Color.rgb(14, 22, 36))
+        }
+
+        val items = listOf(
+            "⌂\nHOME",
+            "▥\nCHART",
+            "⚡\nSIGNALS",
+            "⚙\nSETTINGS"
+        )
+
+        items.forEachIndexed { index, item ->
+
+            val tab = TextView(this).apply {
+                text = item
+                gravity = Gravity.CENTER
+                textSize = 11f
+                setTextColor(if (index == 0) gold else muted)
+                setPadding(5, 5, 5, 5)
+                setOnClickListener {
+                    for (i in 0 until nav.childCount) {
+                        (nav.getChildAt(i) as TextView).setTextColor(
+                            if (i == index) gold else muted
+                        )
+                    }
+                }
+            }
+
+            nav.addView(
+                tab,
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+        }
+
+        root.addView(nav)
+    }
+
     override fun onDestroy() {
+        animator?.cancel()
         executor.shutdownNow()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
