@@ -122,8 +122,6 @@ object MarketDataClient {
 
         val bars = json.getJSONArray("bars")
        
-Log.i(TAG, "API RESPONSE: $json")
-
 val candles = mutableListOf<Candle>()
 
 var openCount = 0
