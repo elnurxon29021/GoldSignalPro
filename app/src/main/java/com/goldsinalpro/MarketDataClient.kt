@@ -20,7 +20,8 @@ object MarketDataClient {
         return when (interval) {
             "1d" -> 200
             "1h" -> 101
-            "30m", "15m", "5m" -> 200
+            "30m", "15m" -> 150
+            "5m" -> 200
             else -> throw IllegalArgumentException(
                 "Noto'g'ri timeframe: $interval"
             )
@@ -125,12 +126,13 @@ object MarketDataClient {
         val json = getJson(
             "/XAUUSD/ohlc?interval=$interval&limit=$limit"
         )
-Log.i(
-    TAG,
-    "API TEKSHIRUV: interval=$interval, " +
-    "limit=$limit, qaytgan shamlar=${json.getJSONArray("bars").length()}"
-)
+
         val bars = json.getJSONArray("bars")
+
+        Log.i(
+            TAG,
+            "API: interval=$interval, limit=$limit, bars=${bars.length()}"
+        )
 
         val candles = mutableListOf<Candle>()
 
@@ -191,7 +193,6 @@ Log.i(
                 if (e.message?.contains("isOpen") == true) {
                     throw e
                 }
-
                 invalidCount++
             }
         }
@@ -200,8 +201,7 @@ Log.i(
             .distinctBy { it.time }
             .sortedBy { it.time }
 
-        val duplicateCount =
-            candles.size - result.size
+        val duplicateCount = candles.size - result.size
 
         Log.i(
             TAG,
@@ -236,11 +236,7 @@ Log.i(
         interval: String,
         limit: Int = requestedCandles(interval)
     ): List<Candle> {
-
-        return getCandles(
-            interval = interval,
-            limit = limit
-        )
+        return getCandles(interval, limit)
     }
 
     fun getFullSnapshot(): MarketSnapshot {
@@ -255,10 +251,7 @@ Log.i(
             "Bozor yopiq"
         }
 
-        Log.i(
-            TAG,
-            "XAUUSD ma'lumotlari olinmoqda"
-        )
+        Log.i(TAG, "XAUUSD ma'lumotlari olinmoqda")
 
         val d1 = getHistoricalCandles("1d")
         val h1 = getHistoricalCandles("1h")
