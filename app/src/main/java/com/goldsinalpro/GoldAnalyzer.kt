@@ -241,18 +241,34 @@ object GoldAnalyzer {
         val closes = sorted.map { it.close }
         val current = closes.last()
 
-        val e20 = ema(closes, 20)
-        val e50 = ema(closes, 50)
-        val e100 = ema(closes, 100)
-        val e200 = ema(closes, 200)
+        
+val e20 = ema(closes, 20)
+val e50 = ema(closes, 50)
+val e100 = ema(closes, 100)
 
-        val previousE100 = ema(closes.dropLast(1), 100)
+val e200: Double? = if (name == "H1") {
+    null
+} else {
+    ema(closes, 200)
+}
 
-        val bullishTrend = e50 > e100 && e100 > e200 &&
-            e100 > previousE100
+val previousE100 = if (name == "H1") {
+    ema(closes.dropLast(1), 100)
+} else {
+    null
+}
 
-        val bearishTrend = e50 < e100 && e100 < e200 &&
-            e100 < previousE100
+val bullishTrend = if (name == "H1") {
+    e50 > e100 && e100 > previousE100!!
+} else {
+    e50 > e100 && e100 > e200!!
+}
+
+val bearishTrend = if (name == "H1") {
+    e50 < e100 && e100 < previousE100!!
+} else {
+    e50 < e100 && e100 < e200!!
+}
 
         val currentRsi = rsi(closes)
         val currentMacd = try {
