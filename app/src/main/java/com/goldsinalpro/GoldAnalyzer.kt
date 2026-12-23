@@ -263,8 +263,6 @@ object GoldAnalyzer {
     )
 }
 
-val currentAtr = atr(sorted)
-val bands = bollinger(closes)
         val currentAtr = atr(sorted)
         val bands = bollinger(closes)
 
