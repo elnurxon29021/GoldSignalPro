@@ -1,3 +1,4 @@
+
 package com.goldsinalpro
 
 import android.util.Log
@@ -12,11 +13,7 @@ object MarketDataClient {
     private const val TAG = "GOLD_DATA"
 
     private val allowedIntervals = setOf(
-        "5m",
-        "15m",
-        "30m",
-        "1h",
-        "1d"
+        "5m", "15m", "30m", "1h", "1d"
     )
 
     private fun getJson(endpoint: String): JSONObject {
@@ -29,8 +26,7 @@ object MarketDataClient {
             connection.readTimeout = 20000
 
             connection.setRequestProperty(
-                "Accept",
-                "application/json"
+                "Accept", "application/json"
             )
 
             val status = connection.responseCode
@@ -79,9 +75,31 @@ object MarketDataClient {
         return quote
     }
 
+    private fun minimumCandles(interval: String): Int {
+        return when (interval) {
+            "1d" -> 200
+            "1h" -> 101
+            "30m", "15m", "5m" -> 200
+            else -> throw IllegalArgumentException(
+                "Noto'g'ri timeframe: $interval"
+            )
+        }
+    }
+
+    private fun requestedCandles(interval: String): Int {
+        return when (interval) {
+            "1d" -> 300
+            "1h" -> 200
+            "30m" -> 400
+            "15m" -> 350
+            "5m" -> 350
+            else -> 300
+        }
+    }
+
     fun getCandles(
         interval: String,
-        limit: Int = 200
+        limit: Int = requestedCandles(interval)
     ): List<Candle> {
 
         require(interval in allowedIntervals) {
@@ -90,6 +108,12 @@ object MarketDataClient {
 
         require(limit in 1..1000) {
             "Limit 1 dan 1000 gacha bo'lishi kerak"
+        }
+
+        val required = minimumCandles(interval)
+
+        require(limit >= required) {
+            "$interval uchun so'ralgan limit yetarli emas"
         }
 
         val json = getJson(
@@ -103,80 +127,87 @@ object MarketDataClient {
         var invalidCount = 0
 
         for (i in 0 until bars.length()) {
+            try {
+                val bar = bars.getJSONObject(i)
 
-            val bar = bars.getJSONObject(i)
+                if (!bar.has("isOpen")) {
+                    throw Exception(
+                        "$interval: API isOpen bermadi"
+                    )
+                }
 
-            if (!bar.has("isOpen")) {
-                throw Exception("$interval: API isOpen bermadi")
-            }
+                if (bar.getBoolean("isOpen")) {
+                    openCount++
+                    continue
+                }
 
-            if (bar.getBoolean("isOpen")) {
-                openCount++
-                continue
-            }
+                val candle = Candle(
+                    time = Instant.parse(
+                        bar.getString("openTime")
+                    ).toEpochMilli(),
+                    open = bar.getDouble("open"),
+                    high = bar.getDouble("high"),
+                    low = bar.getDouble("low"),
+                    close = bar.getDouble("close"),
+                    volume = bar.optLong("tickVolume", 0L)
+                )
 
-            val time = Instant.parse(
-                bar.getString("openTime")
-            ).toEpochMilli()
+                val valid =
+                    candle.open.isFinite() &&
+                    candle.high.isFinite() &&
+                    candle.low.isFinite() &&
+                    candle.close.isFinite() &&
+                    candle.open > 0 &&
+                    candle.close > 0 &&
+                    candle.high >= maxOf(
+                        candle.open, candle.close
+                    ) &&
+                    candle.low <= minOf(
+                        candle.open, candle.close
+                    ) &&
+                    candle.high >= candle.low &&
+                    candle.volume >= 0
 
-            val candle = Candle(
-                time = time,
-                open = bar.getDouble("open"),
-                high = bar.getDouble("high"),
-                low = bar.getDouble("low"),
-                close = bar.getDouble("close"),
-                volume = bar.optLong("tickVolume", 0L)
-            )
+                if (valid) {
+                    candles.add(candle)
+                } else {
+                    invalidCount++
+                }
 
-            val valid =
-                candle.open.isFinite() &&
-                candle.high.isFinite() &&
-                candle.low.isFinite() &&
-                candle.close.isFinite() &&
-                candle.open > 0 &&
-                candle.close > 0 &&
-                candle.high >= maxOf(
-                    candle.open,
-                    candle.close
-                ) &&
-                candle.low <= minOf(
-                    candle.open,
-                    candle.close
-                ) &&
-                candle.high >= candle.low &&
-                candle.volume >= 0
-
-            if (!valid) {
+            } catch (e: Exception) {
+                if (e.message?.contains("isOpen") == true) {
+                    throw e
+                }
                 invalidCount++
-                continue
             }
-
-            candles.add(candle)
         }
 
         val result = candles
             .distinctBy { it.time }
             .sortedBy { it.time }
 
-        Log.d(
+        val duplicateCount = candles.size - result.size
+
+        Log.i(
             TAG,
-            "$interval | API=${bars.length()} | " +
-                "Yopiq=${candles.size} | " +
-                "Ochiq=$openCount | " +
-                "Noto'g'ri=$invalidCount | " +
-                "Natija=${result.size}"
+            """
+            TIMEFRAME: $interval
+            REQUESTED: $limit
+            API BARS: ${bars.length()}
+            CLOSED: ${candles.size}
+            OPEN: $openCount
+            INVALID: $invalidCount
+            DUPLICATES: $duplicateCount
+            FINAL: ${result.size}
+            REQUIRED: $required
+            """.trimIndent()
         )
 
-        val minimumRequired = when (interval) {
-            "1d" -> 200
-            "1h" -> 100
-            "30m", "15m", "5m" -> 150
-            else -> 200
-        }
-
-        require(result.size >= minimumRequired) {
-            "$interval: kamida $minimumRequired ta yopilgan sham kerak. " +
-                "Olingan: ${result.size}"
+        require(result.size >= required) {
+            "$interval: kamida $required ta yopilgan sham kerak. " +
+                "Olingan: ${result.size}. " +
+                "API: ${bars.length()}, ochiq: $openCount, " +
+                "noto'g'ri: $invalidCount, takroriy: $duplicateCount"
         }
 
         return result
@@ -184,17 +215,12 @@ object MarketDataClient {
 
     fun getHistoricalCandles(
         interval: String,
-        limit: Int = 200
+        limit: Int = requestedCandles(interval)
     ): List<Candle> {
-
-        return getCandles(
-            interval = interval,
-            limit = limit
-        )
+        return getCandles(interval, limit)
     }
 
     fun getFullSnapshot(): MarketSnapshot {
-
         val quote = getGoldPrice()
 
         require(!quote.stale) {
@@ -205,17 +231,24 @@ object MarketDataClient {
             "Bozor yopiq"
         }
 
-        Log.d(TAG, "XAUUSD ma'lumotlari olinmoqda")
+        Log.i(TAG, "XAUUSD ma'lumotlari olinmoqda")
 
-        val d1 = getHistoricalCandles("1d", 400)
-        val h1 = getHistoricalCandles("1h", 500)
-        val m30 = getHistoricalCandles("30m", 300)
-        val m15 = getHistoricalCandles("15m", 200)
-        val m5 = getHistoricalCandles("5m", 200)
+        val d1 = getHistoricalCandles("1d")
+        val h1 = getHistoricalCandles("1h")
+        val m30 = getHistoricalCandles("30m")
+        val m15 = getHistoricalCandles("15m")
+        val m5 = getHistoricalCandles("5m")
 
-        Log.d(
+        Log.i(
             TAG,
-            "Barcha timeframe ma'lumotlari tayyor"
+            """
+            SNAPSHOT TAYYOR
+            D1: ${d1.size}
+            H1: ${h1.size}
+            M30: ${m30.size}
+            M15: ${m15.size}
+            M5: ${m5.size}
+            """.trimIndent()
         )
 
         return MarketSnapshot(
