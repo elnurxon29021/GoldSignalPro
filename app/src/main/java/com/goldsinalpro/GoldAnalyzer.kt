@@ -285,9 +285,10 @@ object GoldAnalyzer {
         val bands = bollinger(closes)
         val middleBand = (bands.first + bands.second) / 2.0
 
-        val recent = sorted.takeLast(50)
-        val support = recent.minOf { it.low }
-        val resistance = recent.maxOf { it.high }
+        // Yaqinroq bozor strukturasini aniqlash
+val recent = sorted.takeLast(20)
+val support = recent.minOf { it.low }
+val resistance = recent.maxOf { it.high }
 
         val pattern = candlePattern(sorted)
 
