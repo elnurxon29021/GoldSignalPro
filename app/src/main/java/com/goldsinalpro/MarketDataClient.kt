@@ -125,7 +125,11 @@ object MarketDataClient {
         val json = getJson(
             "/XAUUSD/ohlc?interval=$interval&limit=$limit"
         )
-
+Log.i(
+    TAG,
+    "API TEKSHIRUV: interval=$interval, " +
+    "limit=$limit, qaytgan shamlar=${json.getJSONArray("bars").length()}"
+)
         val bars = json.getJSONArray("bars")
 
         val candles = mutableListOf<Candle>()
