@@ -255,7 +255,16 @@ object GoldAnalyzer {
             e100 < previousE100
 
         val currentRsi = rsi(closes)
-        val currentMacd = macdHistogram(closes)
+        val currentMacd = try {
+    macdHistogram(closes)
+} catch (e: Exception) {
+    throw IllegalArgumentException(
+        "$name MACD xatosi: ${e.message}"
+    )
+}
+
+val currentAtr = atr(sorted)
+val bands = bollinger(closes)
         val currentAtr = atr(sorted)
         val bands = bollinger(closes)
 
