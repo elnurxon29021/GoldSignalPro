@@ -121,6 +121,9 @@ object MarketDataClient {
         )
 
         val bars = json.getJSONArray("bars")
+        throw Exception(
+    "API DEBUG: $json"
+)
 
 Log.i(TAG, "API RESPONSE: $json")
 
