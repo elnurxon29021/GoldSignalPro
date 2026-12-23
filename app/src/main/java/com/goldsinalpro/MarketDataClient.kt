@@ -16,6 +16,28 @@ object MarketDataClient {
         "5m", "15m", "30m", "1h", "1d"
     )
 
+    private fun minimumCandles(interval: String): Int {
+        return when (interval) {
+            "1d" -> 200
+            "1h" -> 101
+            "30m", "15m", "5m" -> 200
+            else -> throw IllegalArgumentException(
+                "Noto'g'ri timeframe: $interval"
+            )
+        }
+    }
+
+    private fun requestedCandles(interval: String): Int {
+        return when (interval) {
+            "1d" -> 300
+            "1h" -> 200
+            "30m" -> 400
+            "15m" -> 350
+            "5m" -> 350
+            else -> 300
+        }
+    }
+
     private fun getJson(endpoint: String): JSONObject {
         val connection = URL("$BASE_URL$endpoint")
             .openConnection() as HttpURLConnection
@@ -26,7 +48,8 @@ object MarketDataClient {
             connection.readTimeout = 20000
 
             connection.setRequestProperty(
-                "Accept", "application/json"
+                "Accept",
+                "application/json"
             )
 
             val status = connection.responseCode
@@ -75,28 +98,6 @@ object MarketDataClient {
         return quote
     }
 
-    private fun minimumCandles(interval: String): Int {
-        return when (interval) {
-            "1d" -> 200
-            "1h" -> 101
-            "30m", "15m", "5m" -> 200
-            else -> throw IllegalArgumentException(
-                "Noto'g'ri timeframe: $interval"
-            )
-        }
-    }
-
-    private fun requestedCandles(interval: String): Int {
-        return when (interval) {
-            "1d" -> 300
-            "1h" -> 200
-            "30m" -> 400
-            "15m" -> 350
-            "5m" -> 350
-            else -> 300
-        }
-    }
-
     fun getCandles(
         interval: String,
         limit: Int = requestedCandles(interval)
@@ -116,23 +117,28 @@ object MarketDataClient {
             "$interval uchun so'ralgan limit yetarli emas"
         }
 
+        Log.i(
+            TAG,
+            "$interval ma'lumotlari so'ralmoqda. Limit=$limit"
+        )
+
         val json = getJson(
             "/XAUUSD/ohlc?interval=$interval&limit=$limit"
         )
 
         val bars = json.getJSONArray("bars")
-       
-val candles = mutableListOf<Candle>()
 
-var openCount = 0
-var invalidCount = 0
+        val candles = mutableListOf<Candle>()
+
+        var openCount = 0
+        var invalidCount = 0
 
         for (i in 0 until bars.length()) {
             try {
                 val bar = bars.getJSONObject(i)
 
                 if (!bar.has("isOpen")) {
-                    throw Exception(
+                    throw IllegalArgumentException(
                         "$interval: API isOpen bermadi"
                     )
                 }
@@ -161,10 +167,12 @@ var invalidCount = 0
                     candle.open > 0 &&
                     candle.close > 0 &&
                     candle.high >= maxOf(
-                        candle.open, candle.close
+                        candle.open,
+                        candle.close
                     ) &&
                     candle.low <= minOf(
-                        candle.open, candle.close
+                        candle.open,
+                        candle.close
                     ) &&
                     candle.high >= candle.low &&
                     candle.volume >= 0
@@ -179,6 +187,7 @@ var invalidCount = 0
                 if (e.message?.contains("isOpen") == true) {
                     throw e
                 }
+
                 invalidCount++
             }
         }
@@ -187,11 +196,13 @@ var invalidCount = 0
             .distinctBy { it.time }
             .sortedBy { it.time }
 
-        val duplicateCount = candles.size - result.size
+        val duplicateCount =
+            candles.size - result.size
 
         Log.i(
             TAG,
             """
+            ==========================
             TIMEFRAME: $interval
             REQUESTED: $limit
             API BARS: ${bars.length()}
@@ -201,14 +212,17 @@ var invalidCount = 0
             DUPLICATES: $duplicateCount
             FINAL: ${result.size}
             REQUIRED: $required
+            ==========================
             """.trimIndent()
         )
 
         require(result.size >= required) {
             "$interval: kamida $required ta yopilgan sham kerak. " +
                 "Olingan: ${result.size}. " +
-                "API: ${bars.length()}, ochiq: $openCount, " +
-                "noto'g'ri: $invalidCount, takroriy: $duplicateCount"
+                "API: ${bars.length()}, " +
+                "ochiq: $openCount, " +
+                "noto'g'ri: $invalidCount, " +
+                "takroriy: $duplicateCount"
         }
 
         return result
@@ -218,10 +232,15 @@ var invalidCount = 0
         interval: String,
         limit: Int = requestedCandles(interval)
     ): List<Candle> {
-        return getCandles(interval, limit)
+
+        return getCandles(
+            interval = interval,
+            limit = limit
+        )
     }
 
     fun getFullSnapshot(): MarketSnapshot {
+
         val quote = getGoldPrice()
 
         require(!quote.stale) {
@@ -232,7 +251,10 @@ var invalidCount = 0
             "Bozor yopiq"
         }
 
-        Log.i(TAG, "XAUUSD ma'lumotlari olinmoqda")
+        Log.i(
+            TAG,
+            "XAUUSD ma'lumotlari olinmoqda"
+        )
 
         val d1 = getHistoricalCandles("1d")
         val h1 = getHistoricalCandles("1h")
@@ -243,12 +265,14 @@ var invalidCount = 0
         Log.i(
             TAG,
             """
+            ==========================
             SNAPSHOT TAYYOR
             D1: ${d1.size}
             H1: ${h1.size}
             M30: ${m30.size}
             M15: ${m15.size}
             M5: ${m5.size}
+            ==========================
             """.trimIndent()
         )
 
