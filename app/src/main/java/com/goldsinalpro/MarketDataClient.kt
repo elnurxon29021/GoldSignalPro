@@ -121,10 +121,13 @@ object MarketDataClient {
         )
 
         val bars = json.getJSONArray("bars")
-        val candles = mutableListOf<Candle>()
 
-        var openCount = 0
-        var invalidCount = 0
+Log.i(TAG, "API RESPONSE: $json")
+
+val candles = mutableListOf<Candle>()
+
+var openCount = 0
+var invalidCount = 0
 
         for (i in 0 until bars.length()) {
             try {
